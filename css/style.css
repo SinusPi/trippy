@@ -486,4 +486,7 @@ textarea { resize: vertical; }
     border-bottom: 1px solid var(--border);
   }
   #map-container { flex: 1; min-height: 0; }
+  body.map-in-panel { height: auto; min-height: 100vh; overflow-y: auto; }
+  body.map-in-panel #sidebar { max-height: none; overflow-y: visible; border-bottom: none; }
+  body.map-in-panel #map-container { flex: none; height: 60vh; margin-top: 12px; }
 }

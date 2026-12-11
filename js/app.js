@@ -1018,6 +1018,19 @@ function updateDriveIdleSection() {
   }
 }
 
+const mobileMq = window.matchMedia('(max-width: 600px)');
+
+/** On mobile while driving, the map is the last segment of the drive panel. */
+function syncMapPlacement() {
+  const el = document.getElementById('map-container');
+  const inPanel = mobileMq.matches && driveState;
+  const target = inPanel ? document.getElementById('drive-status-section') : document.body;
+  if (el.parentNode !== target) target.appendChild(el);
+  document.body.classList.toggle('map-in-panel', !!inPanel);
+  map.invalidateSize();
+}
+mobileMq.addEventListener('change', syncMapPlacement);
+
 function startDrive() {
   const tripId = $('#trip-selector').val();
   if (!tripId) return;
@@ -1037,6 +1050,7 @@ function startDrive() {
   $('#metro-section').addClass('hidden');
   $('#metro-v-section').addClass('hidden');
 
+  syncMapPlacement();
   renderDriveMap(trip);
 
   // Draw the metro line straight away (without position info)
@@ -1063,6 +1077,7 @@ function stopDrive() {
     navigator.geolocation.clearWatch(driveState.watchId);
   }
   driveState = null;
+  syncMapPlacement();
   clearDriveLayers();
 
   $('#btn-test-mode').removeClass('active').attr('title', 'Test mode: off');
