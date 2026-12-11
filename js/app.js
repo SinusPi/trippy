@@ -162,7 +162,9 @@ function apiCall(action, payload) {
     ),
     body: payload ? JSON.stringify(payload) : undefined,
     credentials: 'same-origin',
-  }).then(r => r.json().then(j => {
+  }).then(r => r.json().catch(() => {
+    throw new Error('Invalid server response (HTTP ' + r.status + ')');
+  }).then(j => {
     if (!r.ok) throw new Error(j.error || r.statusText);
     return j;
   }));

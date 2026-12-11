@@ -951,6 +951,11 @@ async function testStorage() {
     assert.deepStrictEqual(calls.map(c => c.url.split('action=')[1]), ['delete-trip']);
     console.log('  ✓ deleting an unsaved trip cancels its pending save');
     passed++;
+
+    global.fetch = async () => ({ ok: false, status: 500, json: async () => { throw new SyntaxError('invalid JSON'); } });
+    await assert.rejects(app.loadTrips(), /Invalid server response \(HTTP 500\)/);
+    console.log('  ✓ non-JSON server errors include the HTTP status');
+    passed++;
   } catch (e) {
     failed++;
     console.error('  ✗ trip storage:', e);
