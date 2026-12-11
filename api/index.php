@@ -23,6 +23,12 @@ try {
         name VARCHAR(64) NOT NULL UNIQUE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) DEFAULT CHARSET=utf8mb4');
+    $db->exec('CREATE TABLE IF NOT EXISTS tokens (
+        token_hash CHAR(64) PRIMARY KEY,
+        user_id INT NOT NULL,
+        expires_at DATETIME NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) DEFAULT CHARSET=utf8mb4');
     $db->exec('CREATE TABLE IF NOT EXISTS trips (
         user_id INT NOT NULL,
         trip_id VARCHAR(64) NOT NULL,
@@ -36,29 +42,48 @@ try {
     out(['error' => 'database unavailable'], 500);
 }
 
-// Passwordless: the client remembers the user name in the "trippy_user" cookie
-// and the server trusts it. Logging out is just the client deleting that cookie.
-function currentUser(PDO $db, $create = false) {
-    $name = trim((string)($_COOKIE['trippy_user'] ?? ''));
-    if ($name === '' || mb_strlen($name) > 64) return null;
-    if ($create) $db->prepare('INSERT IGNORE INTO users (name) VALUES (?)')->execute([$name]);
-    $st = $db->prepare('SELECT id FROM users WHERE name = ?');
-    $st->execute([$name]);
-    $id = $st->fetchColumn();
-    return $id === false ? null : (int)$id;
+const TOKEN_TTL_DAYS = 365;
+
+function bearerToken() {
+    if (preg_match('/^Bearer\s+(\S+)$/i', $_SERVER['HTTP_AUTHORIZATION'] ?? '', $m)) return $m[1];
+    return null;
+}
+
+// Returns [user id, user name] for a valid token, or null.
+function userFromToken(PDO $db, $token) {
+    if (!$token) return null;
+    $st = $db->prepare('SELECT u.id, u.name FROM tokens t JOIN users u ON u.id = t.user_id
+        WHERE t.token_hash = ? AND t.expires_at > NOW()');
+    $st->execute([hash('sha256', $token)]);
+    return $st->fetch(PDO::FETCH_NUM) ?: null;
 }
 
 $action = $_GET['action'] ?? '';
 $body = json_decode(file_get_contents('php://input'), true) ?: [];
-$uid = currentUser($db, $action === 'login');
+
+if ($action === 'login') {
+    // Passwordless for now: the user name alone is enough. Check the password here once added.
+    $name = trim((string)($body['username'] ?? ''));
+    if ($name === '' || mb_strlen($name) > 64) out(['error' => 'invalid username'], 400);
+    $db->prepare('INSERT IGNORE INTO users (name) VALUES (?)')->execute([$name]);
+    $st = $db->prepare('SELECT id FROM users WHERE name = ?');
+    $st->execute([$name]);
+    $token = bin2hex(random_bytes(32));
+    $db->prepare('INSERT INTO tokens (token_hash, user_id, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))')
+       ->execute([hash('sha256', $token), $st->fetchColumn(), TOKEN_TTL_DAYS]);
+    $db->exec('DELETE FROM tokens WHERE expires_at < NOW()');
+    out(['token' => $token, 'user' => $name]);
+}
+
+$auth = userFromToken($db, bearerToken());
+if (!$auth) out(['error' => 'not logged in'], 401);
+[$uid, $userName] = $auth;
 
 switch ($action) {
-    case 'login':
-        if (!$uid) out(['error' => 'invalid username'], 400);
-        out(['ok' => true]);
+    case 'me':
+        out(['user' => $userName]);
 
     case 'trips':
-        if (!$uid) out(['error' => 'not logged in'], 401);
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!isset($body['trips']) || !is_array($body['trips'])) out(['error' => 'invalid trips'], 400);
             $db->beginTransaction();

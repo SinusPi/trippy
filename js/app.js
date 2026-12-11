@@ -139,10 +139,25 @@ function uid() {
 const API_URL = 'api/index.php';
 let saveTimer = null;
 
+const TOKEN_COOKIE = 'trippy_token';
+
+function getToken() {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + TOKEN_COOKIE + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+function setToken(token) {
+  const age = token ? 60 * 60 * 24 * 365 : 0;
+  document.cookie = TOKEN_COOKIE + '=' + encodeURIComponent(token) + '; max-age=' + age + '; path=/; SameSite=Lax';
+}
+
 function apiCall(action, payload) {
   return fetch(API_URL + '?action=' + action, {
     method: payload ? 'POST' : 'GET',
-    headers: payload ? { 'Content-Type': 'application/json' } : {},
+    headers: Object.assign(
+      payload ? { 'Content-Type': 'application/json' } : {},
+      getToken() ? { Authorization: 'Bearer ' + getToken() } : {}
+    ),
     body: payload ? JSON.stringify(payload) : undefined,
     credentials: 'same-origin',
   }).then(r => r.json().then(j => {
@@ -2063,19 +2078,7 @@ $(function () {
 
   // ── Initialise ────────────────────────────────────────────
   // ── Login ─────────────────────────────────────────────────
-  // The user name is remembered in a cookie; logout just deletes it.
-  const USER_COOKIE = 'trippy_user';
-
-  function getUserCookie() {
-    const m = document.cookie.match(new RegExp('(?:^|; )' + USER_COOKIE + '=([^;]*)'));
-    return m ? decodeURIComponent(m[1]) : '';
-  }
-
-  function setUserCookie(name) {
-    const age = name ? 60 * 60 * 24 * 365 : 0;
-    document.cookie = USER_COOKIE + '=' + encodeURIComponent(name) + '; max-age=' + age + '; path=/; SameSite=Lax';
-  }
-
+  // The auth token from the login action is remembered in a cookie; logout just deletes it.
   async function startSession(user) {
     $('#login-modal').addClass('hidden');
     $('#current-user').text(user);
@@ -2089,12 +2092,11 @@ $(function () {
   async function doLogin() {
     const name = $('#login-username').val().trim();
     if (!name) return;
-    setUserCookie(name);
     try {
-      await apiCall('login', {});
-      await startSession(name);
+      const res = await apiCall('login', { username: name });
+      setToken(res.token);
+      await startSession(res.user);
     } catch (e) {
-      setUserCookie('');
       $('#login-error').text(e.message);
     }
   }
@@ -2102,13 +2104,18 @@ $(function () {
   $('#btn-login').on('click', doLogin);
   $('#login-username').on('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('#btn-logout').on('click', function () {
-    setUserCookie('');
+    setToken('');
     location.reload();
   });
 
-  const savedUser = getUserCookie();
-  if (savedUser) startSession(savedUser);
-  else $('#login-modal').removeClass('hidden');
+  if (getToken()) {
+    apiCall('me').then(res => startSession(res.user)).catch(() => {
+      setToken('');
+      $('#login-modal').removeClass('hidden');
+    });
+  } else {
+    $('#login-modal').removeClass('hidden');
+  }
 });
 
 // ═══════════════════════════════════════════

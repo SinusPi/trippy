@@ -97,6 +97,7 @@ const { DOMImplementation } = require('@xmldom/xmldom');
 global.document = new DOMImplementation().createDocument(
   'http://www.w3.org/2000/svg', null, null,
 );
+global.document.cookie = '';
 
 // ═══════════════════════════════════════════
 // LOAD APP
