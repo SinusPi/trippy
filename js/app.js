@@ -2079,12 +2079,28 @@ $(function () {
   // ── Initialise ────────────────────────────────────────────
   // ── Login ─────────────────────────────────────────────────
   // The auth token from the login action is remembered in a cookie; logout just deletes it.
+  /** One-time migration of trips from the old localStorage storage to the server. */
+  async function importLegacyTrips() {
+    let legacy;
+    try { legacy = JSON.parse(localStorage.getItem('trippy_trips') || '[]'); }
+    catch (e) { return; }
+    if (!Array.isArray(legacy) || !legacy.length) return;
+    const known = new Set(trips.map(t => t.id));
+    const added = legacy.filter(t => t && t.id && !known.has(t.id));
+    try {
+      if (added.length) await apiCall('trips', { trips: trips.concat(added) });
+      trips = trips.concat(added);
+      localStorage.removeItem('trippy_trips');
+    } catch (e) { console.error('Legacy import failed:', e); }
+  }
+
   async function startSession(user) {
     $('#login-modal').addClass('hidden');
     $('#current-user').text(user);
     $('#user-bar').removeClass('hidden');
     try { trips = await loadTrips(); }
     catch (e) { console.error(e); trips = []; }
+    await importLegacyTrips();
     populateTripSelector();
     importTripFromUrl();
   }
