@@ -136,13 +136,102 @@ function uid() {
 // STORAGE
 // ═══════════════════════════════════════════
 
-function loadTrips() {
-  try { return JSON.parse(localStorage.getItem('trippy_trips') || '[]'); }
-  catch (e) { return []; }
+const API_URL = 'api/index.php';
+const saveTimers = new Map();
+const tripRequests = new Map();
+const tripLoads = new Map();
+
+const TOKEN_COOKIE = 'trippy_token';
+
+function getToken() {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + TOKEN_COOKIE + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : '';
 }
 
-function saveTrips(trips) {
-  localStorage.setItem('trippy_trips', JSON.stringify(trips));
+function setToken(token) {
+  const age = token ? 60 * 60 * 24 * 365 : 0;
+  document.cookie = TOKEN_COOKIE + '=' + encodeURIComponent(token) + '; max-age=' + age + '; path=/; SameSite=Lax';
+}
+
+function apiCall(action, payload) {
+  return fetch(API_URL + '?action=' + action, {
+    method: payload ? 'POST' : 'GET',
+    headers: Object.assign(
+      payload ? { 'Content-Type': 'application/json' } : {},
+      getToken() ? { Authorization: 'Bearer ' + getToken() } : {}
+    ),
+    body: payload ? JSON.stringify(payload) : undefined,
+    credentials: 'same-origin',
+  }).then(r => r.json().catch(() => {
+    throw new Error('Invalid server response (HTTP ' + r.status + ')');
+  }).then(j => {
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  }));
+}
+
+async function loadTrips() {
+  const res = await apiCall('trip-list');
+  if (!Array.isArray(res.trips)) throw new Error('Invalid trip list');
+  return res.trips;
+}
+
+async function loadTrip(id) {
+  const trip = trips.find(t => t.id === id);
+  if (!trip) throw new Error('Trip not found');
+  if (Array.isArray(trip.waypoints)) return trip;
+  if (!tripLoads.has(id)) {
+    const request = apiCall('trip&id=' + encodeURIComponent(id)).then(res => {
+      if (!res.trip || res.trip.id !== id || !Array.isArray(res.trip.waypoints)) {
+        throw new Error('Invalid trip data');
+      }
+      // An import may have replaced this trip while the request was in flight.
+      if (!Array.isArray(trip.waypoints)) Object.assign(trip, res.trip);
+      return trip;
+    }).finally(() => tripLoads.delete(id));
+    tripLoads.set(id, request);
+  }
+  return tripLoads.get(id);
+}
+
+function queueTripRequest(id, action, payload) {
+  const previous = tripRequests.get(id) || Promise.resolve();
+  const request = previous.catch(() => {}).then(() => apiCall(action, payload));
+  tripRequests.set(id, request);
+  request.finally(() => {
+    if (tripRequests.get(id) === request) tripRequests.delete(id);
+  }).catch(() => {});
+  return request;
+}
+
+function reportStorageError(action, error) {
+  console.error(action + ':', error);
+  alert(action + ': ' + error.message);
+}
+
+function saveTrip(trip) {
+  const pending = saveTimers.get(trip.id);
+  if (pending) clearTimeout(pending.timer);
+  const timer = setTimeout(() => {
+    flushTripSave(trip.id).catch(e => reportStorageError('Saving trip failed', e));
+  }, 400);
+  saveTimers.set(trip.id, { timer, trip });
+}
+
+function flushTripSave(id) {
+  const pending = saveTimers.get(id);
+  if (!pending) return tripRequests.get(id) || Promise.resolve();
+  clearTimeout(pending.timer);
+  saveTimers.delete(id);
+  const { name, waypoints } = pending.trip;
+  return queueTripRequest(id, 'trip', { trip: JSON.parse(JSON.stringify({ id, name, waypoints })) });
+}
+
+function deleteTrip(id) {
+  const pending = saveTimers.get(id);
+  if (pending) clearTimeout(pending.timer);
+  saveTimers.delete(id);
+  return queueTripRequest(id, 'delete-trip', { id });
 }
 
 // ═══════════════════════════════════════════
@@ -423,9 +512,10 @@ const ImportExport = (() => {
       if (existing) {
         existing.name = data.name;
         existing.waypoints = data.waypoints.map(sanitizeWaypoint);
-        saveTrips(trips);
+        saveTrip(existing);
         renderTripList();
         $('#import-modal').addClass('hidden');
+        if ($('#trip-selector').val() === existingId) activateSelectedTrip();
         return;
       }
     }
@@ -437,7 +527,7 @@ const ImportExport = (() => {
       waypoints: data.waypoints.map(sanitizeWaypoint),
     };
     trips.push(trip);
-    saveTrips(trips);
+    saveTrip(trip);
     renderTripList();
     $('#import-modal').addClass('hidden');
   }
@@ -523,8 +613,8 @@ function duplicateTrip(trip, newName) {
 // APPLICATION STATE
 // ═══════════════════════════════════════════
 
-let trips       = loadTrips();
-let mode        = 'edit';  // 'edit' | 'drive'
+let trips       = [];
+let mode        = 'drive'; // 'edit' | 'drive'
 let editTripId  = null;    // ID of trip currently open in edit mode
 /** Undo history for the current trip being edited (up to EDIT_UNDO_LIMIT snapshots). */
 let editUndoHistory = [];
@@ -716,7 +806,7 @@ function undoEdit() {
   if (editRedoHistory.length > EDIT_UNDO_LIMIT) editRedoHistory.shift();
   const snapshot = editUndoHistory.pop();
   trip.waypoints = snapshot.waypoints;
-  saveTrips(trips);
+  saveTrip(trip);
   renderWaypointList();
   renderEditMap(false);
   updateUndoRedoButtons();
@@ -733,7 +823,7 @@ function redoEdit() {
   if (editUndoHistory.length > EDIT_UNDO_LIMIT) editUndoHistory.shift();
   const snapshot = editRedoHistory.pop();
   trip.waypoints = snapshot.waypoints;
-  saveTrips(trips);
+  saveTrip(trip);
   renderWaypointList();
   renderEditMap(false);
   updateUndoRedoButtons();
@@ -772,7 +862,7 @@ function renderEditMap(rezoom=true) {
       const wp = { id: uid(), lat: positionInfo.nearestLatLng.lat, lng: positionInfo.nearestLatLng.lng, name: '', desc: '' };
       snapshotEditTrip();
       trip.waypoints.splice(positionInfo.segIdx + 1, 0, wp);
-      saveTrips(trips);
+      saveTrip(trip);
       renderWaypointList();
       renderEditMap(false);
       //openWaypointModal(wp.id);
@@ -798,7 +888,7 @@ function renderEditMap(rezoom=true) {
       snapshotEditTrip();
       wp.lat = ll.lat;
       wp.lng = ll.lng;
-      saveTrips(trips);
+      saveTrip(trip);
       renderEditMap(false); // don't rezoom when dragging a waypoint
       renderWaypointList();
     });
@@ -875,7 +965,7 @@ function duplicateTripUI() {
   const copy = duplicateTrip(trip, newName);
   const newTrip = { id: uid(), name: copy.name, waypoints: copy.waypoints };
   trips.push(newTrip);
-  saveTrips(trips);
+  saveTrip(newTrip);
   populateTripSelector();
   openTripEdit(newTrip.id);
 }
@@ -885,7 +975,7 @@ function reverseTripInPlace() {
   if (!trip) return;
   snapshotEditTrip();
   trip.waypoints.reverse();
-  saveTrips(trips);
+  saveTrip(trip);
   renderWaypointList();
   renderEditMap(false);
 }
@@ -923,7 +1013,7 @@ function saveWaypointModal() {
   snapshotEditTrip();
   wp.name = $('#wp-name-input').val().trim();
   wp.desc = $('#wp-desc-input').val().trim();
-  saveTrips(trips);
+  saveTrip(trip);
   renderWaypointList();
   renderEditMap(false); // don't rezoom when editing waypoint details
   closeWaypointModal();
@@ -934,7 +1024,7 @@ function deleteWaypointInModal() {
   if (!trip || !wpModalId) return;
   snapshotEditTrip();
   trip.waypoints = trip.waypoints.filter(w => w.id !== wpModalId);
-  saveTrips(trips);
+  saveTrip(trip);
   renderWaypointList();
   renderEditMap(false);
   closeWaypointModal();
@@ -990,11 +1080,10 @@ function populateTripSelector() {
   const prevVal = $sel.val();
   $sel.empty().append('<option value="">-- select a trip --</option>');
   trips.forEach(trip => {
-    const n = trip.waypoints.length;
-    $sel.append(
-      `<option value="${trip.id}">${trip.name || 'Unnamed Trip'} ` +
-      `(${n} waypoint${n !== 1 ? 's' : ''})</option>`,
-    );
+    const n = Array.isArray(trip.waypoints) ? trip.waypoints.length : Number(trip.waypointCount);
+    $sel.append($('<option>').val(trip.id).text(
+      `${trip.name || 'Unnamed Trip'} (${n} waypoint${n !== 1 ? 's' : ''})`,
+    ));
   });
   // Restore previous selection if the trip still exists.
   if (prevVal && trips.find(t => t.id === prevVal)) {
@@ -1007,14 +1096,28 @@ function updateDriveIdleSection() {
   const trip   = trips.find(t => t.id === tripId);
   const msg = !trip ? 'Select a trip above to start driving.'
     : 'This trip needs at least 2 waypoints to drive.';
-  $('#drive-idle-msg').text(msg);
+  $('#drive-idle-msg').text(msg).removeClass('hidden');
 }
+
+const mobileMq = window.matchMedia('(max-width: 600px)');
+
+/** On mobile while driving, the map is the last segment of the drive panel. */
+function syncMapPlacement() {
+  const el = document.getElementById('map-container');
+  const inPanel = mobileMq.matches && driveState;
+  const target = inPanel ? document.getElementById('drive-status-section') : document.body;
+  if (el.parentNode !== target) target.appendChild(el);
+  document.body.classList.toggle('map-in-panel', !!inPanel);
+  el.classList.toggle('hidden', mode === 'drive' && !driveState);
+  if (mode === 'edit' || driveState) map.invalidateSize();
+}
+mobileMq.addEventListener('change', syncMapPlacement);
 
 function startDrive() {
   const tripId = $('#trip-selector').val();
   if (!tripId) return;
   const trip = trips.find(t => t.id === tripId);
-  if (!trip || trip.waypoints.length < 2) return;
+  if (!trip || !Array.isArray(trip.waypoints) || trip.waypoints.length < 2) return;
 
   driveState = { tripId, watchId: null, posLatLng: null, lastPositionInfo: null, testMode: false, gpsHistory: [],
                   segData: computeSegmentDistances(trip.waypoints) };
@@ -1031,6 +1134,7 @@ function startDrive() {
   $('#metro-section').addClass('hidden');
   $('#metro-v-section').addClass('hidden');
 
+  syncMapPlacement();
   renderDriveMap(trip);
 
   // Draw the metro line straight away (without position info)
@@ -1085,7 +1189,9 @@ function stopDrive() {
   if (driveState && driveState.watchId !== null) {
     navigator.geolocation.clearWatch(driveState.watchId);
   }
+
   driveState = null;
+  syncMapPlacement();
   clearDriveLayers();
 
   $('#btn-test-mode').removeClass('active').attr('title', 'Test mode: off');
@@ -1095,6 +1201,36 @@ function stopDrive() {
   $('#metro-v-section').addClass('hidden');
   $('#metro-v-inner').empty();
   metroVScrollPaused = false;
+}
+
+let selectionVersion = 0;
+
+async function activateSelectedTrip() {
+  const version = ++selectionVersion;
+  const tripId = $('#trip-selector').val();
+  if (driveState) stopDrive();
+  if (mode === 'edit') closeTripEdit();
+  else {
+    $('#drive-idle-section').removeClass('hidden');
+    updateDriveIdleSection();
+  }
+  syncMapPlacement();
+  if (!tripId) return;
+  if (mode === 'drive' && !Array.isArray(trips.find(t => t.id === tripId)?.waypoints)) {
+    $('#drive-idle-msg').text('Loading trip…').removeClass('hidden');
+  }
+  try {
+    const trip = await loadTrip(tripId);
+    if (version !== selectionVersion) return;
+    if (mode === 'edit') openTripEdit(tripId);
+    else if (trip.waypoints.length >= 2) startDrive();
+    else updateDriveIdleSection();
+  } catch (e) {
+    if (version === selectionVersion) {
+      if (mode === 'drive') $('#drive-idle-msg').text('Could not load trip. Select it again to retry.');
+      reportStorageError('Loading trip failed', e);
+    }
+  }
 }
 
 /**
@@ -1744,11 +1880,7 @@ $(function () {
     $('#btn-drive-mode').removeClass('active');
     $('#edit-panel').removeClass('hidden');
     $('#drive-panel').addClass('hidden');
-    // Open the selected trip in edit view (if any)
-    const tripId = $('#trip-selector').val();
-    if (tripId) {
-      openTripEdit(tripId);
-    }
+    activateSelectedTrip();
   });
 
   $('#btn-drive-mode').on('click', () => {
@@ -1759,23 +1891,15 @@ $(function () {
     $('#drive-panel').removeClass('hidden');
     $('#edit-panel').addClass('hidden');
     clearEditLayers();
-    // Auto-start driving if a valid trip is selected
-    const tripId = $('#trip-selector').val();
-    const trip   = trips.find(t => t.id === tripId);
-    if (tripId && trip && trip.waypoints.length >= 2) {
-      startDrive();
-    } else {
-      $('#drive-status-section').addClass('hidden');
-      $('#drive-idle-section').removeClass('hidden');
-      updateDriveIdleSection();
-    }
+    activateSelectedTrip();
   });
 
   // ── Edit — new trip ────────────────────────────────────────
   $('#btn-new-trip').on('click', () => {
+    ++selectionVersion;
     const trip = { id: uid(), name: 'New Trip', waypoints: [] };
     trips.push(trip);
-    saveTrips(trips);
+    saveTrip(trip);
     populateTripSelector();
     // Switch to edit mode for the new trip
     if (driveState) stopDrive();
@@ -1784,6 +1908,7 @@ $(function () {
     $('#btn-drive-mode').removeClass('active');
     $('#edit-panel').removeClass('hidden');
     $('#drive-panel').addClass('hidden');
+    syncMapPlacement();
     openTripEdit(trip.id);
   });
 
@@ -1919,8 +2044,10 @@ $(function () {
   $('#btn-delete-trip').on('click', () => {
     if (!editTripId) return;
     if (!confirm('Delete this trip and all its waypoints?')) return;
-    trips = trips.filter(t => t.id !== editTripId);
-    saveTrips(trips);
+    const id = editTripId;
+    ++selectionVersion;
+    deleteTrip(id).catch(e => reportStorageError('Deleting trip failed', e));
+    trips = trips.filter(t => t.id !== id);
     closeTripEdit();
     // Clear selector since the trip is now gone
     $('#trip-selector').val('');
@@ -1937,7 +2064,7 @@ $(function () {
     const trip = getEditTrip();
     if (!trip) return;
     trip.name = $(this).val().trim();
-    saveTrips(trips);
+    saveTrip(trip);
     populateTripSelector();
     // Restore selection after repopulating
     $('#trip-selector').val(editTripId);
@@ -1956,7 +2083,7 @@ $(function () {
     const wp = { id: uid(), lat: e.latlng.lat, lng: e.latlng.lng, name: '', desc: '' };
     snapshotEditTrip();
     trip.waypoints.push(wp);
-    saveTrips(trips);
+    saveTrip(trip);
     renderWaypointList();
     renderEditMap(false); // don't rezoom when adding a new waypoint
     //openWaypointModal(wp.id);
@@ -1973,25 +2100,7 @@ $(function () {
   });
 
   // ── Drive ─────────────────────────────────────────────────
-  $('#trip-selector').on('change', function () {
-    const tripId = $(this).val();
-    if (mode === 'edit') {
-      if (tripId) {
-        openTripEdit(tripId);
-      } else {
-        closeTripEdit();
-      }
-    } else if (mode === 'drive') {
-      if (driveState) stopDrive();
-      const trip = trips.find(t => t.id === tripId);
-      if (tripId && trip && trip.waypoints.length >= 2) {
-        startDrive();
-      } else {
-        $('#drive-idle-section').removeClass('hidden');
-        updateDriveIdleSection();
-      }
-    }
-  });
+  $('#trip-selector').on('change', activateSelectedTrip);
 
   $('#btn-drive-fullscreen').on('click', () => {
     if (driveFullscreen) exitDriveFullscreen();
@@ -2074,8 +2183,70 @@ $(function () {
   updateUndoRedoButtons();
 
   // ── Initialise ────────────────────────────────────────────
-  populateTripSelector();
-  importTripFromUrl();
+  // ── Login ─────────────────────────────────────────────────
+  // The auth token from the login action is remembered in a cookie; logout just deletes it.
+  /** One-time migration of trips from the old localStorage storage to the server. */
+  async function importLegacyTrips() {
+    let legacy;
+    try { legacy = JSON.parse(localStorage.getItem('trippy_trips') || '[]'); }
+    catch (e) { return; }
+    if (!Array.isArray(legacy) || !legacy.length) return;
+    const known = new Set(trips.map(t => t.id));
+    const added = legacy.filter(t => t && t.id && !known.has(t.id));
+    try {
+      for (const trip of added) await queueTripRequest(trip.id, 'trip', { trip });
+      trips = trips.concat(added);
+      localStorage.removeItem('trippy_trips');
+    } catch (e) { reportStorageError('Legacy import failed', e); }
+  }
+
+  async function startSession(user) {
+    $('#login-modal').addClass('hidden');
+    $('#current-user').text(user);
+    $('#user-bar').removeClass('hidden');
+    try { trips = await loadTrips(); }
+    catch (e) {
+      reportStorageError('Loading trips failed', e);
+      return;
+    }
+    await importLegacyTrips();
+    populateTripSelector();
+    importTripFromUrl();
+  }
+
+  async function doLogin() {
+    const name = $('#login-username').val().trim();
+    if (!name) return;
+    try {
+      const res = await apiCall('login', { username: name });
+      setToken(res.token);
+      await startSession(res.user);
+    } catch (e) {
+      $('#login-error').text(e.message);
+    }
+  }
+
+  $('#btn-login').on('click', doLogin);
+  $('#login-username').on('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  $('#btn-logout').on('click', async function () {
+    try {
+      await Promise.all([...saveTimers.keys()].map(flushTripSave));
+      await Promise.all([...tripRequests.values()]);
+      setToken('');
+      location.reload();
+    } catch (e) {
+      reportStorageError('Saving trips before logout failed', e);
+    }
+  });
+
+  if (getToken()) {
+    apiCall('me').then(res => startSession(res.user)).catch(() => {
+      setToken('');
+      $('#login-modal').removeClass('hidden');
+    });
+  } else {
+    $('#login-modal').removeClass('hidden');
+  }
 });
 
 // ═══════════════════════════════════════════
@@ -2097,6 +2268,11 @@ if (typeof module !== 'undefined') {
     buildMetroLineSvg,
     buildMetroVerticalSvg,
     duplicateTrip,
+    loadTrips,
+    loadTrip,
+    saveTrip,
+    flushTripSave,
+    deleteTrip,
     snapshotEditTrip,
     undoEdit,
     redoEdit,
