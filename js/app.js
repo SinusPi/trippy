@@ -536,6 +536,8 @@ let driveState  = null;
 /** @type {'proportional'|'even'|'smart'} */
 let metroMode = 'proportional';
 let metroVScrollPaused = false; // true while the user holds down on the vertical metro scroll box
+let driveFullscreen = false;
+let driveNativeFullscreen = false;
 
 // ── Layout / geometry constants ────────────────────────────
 /** Tolerance in metres: a waypoint is considered "passed" when distAlong is within this of its cumDist. */
@@ -1003,19 +1005,9 @@ function populateTripSelector() {
 function updateDriveIdleSection() {
   const tripId = $('#trip-selector').val();
   const trip   = trips.find(t => t.id === tripId);
-  let msg = null;
-  if (!tripId || !trip) {
-    msg = 'Select a trip above to start driving.';
-  } else if (trip.waypoints.length < 2) {
-    msg = 'This trip needs at least 2 waypoints to drive.';
-  }
-  if (msg !== null) {
-    $('#drive-idle-msg').text(msg).removeClass('hidden');
-    $('#btn-start-drive').addClass('hidden');
-  } else {
-    $('#drive-idle-msg').addClass('hidden');
-    $('#btn-start-drive').removeClass('hidden');
-  }
+  const msg = !trip ? 'Select a trip above to start driving.'
+    : 'This trip needs at least 2 waypoints to drive.';
+  $('#drive-idle-msg').text(msg);
 }
 
 function startDrive() {
@@ -1033,6 +1025,8 @@ function startDrive() {
   $('#btn-test-mode').removeClass('active').attr('title', 'Test mode: off');
   setGpsStatus('pending', 'Acquiring GPS…');
   $('#progress-card').addClass('hidden');
+  $('#stat-progress, #stat-remaining, #stat-total, #stat-speed').text('—');
+  $('#progress-bar').css('width', '0%');
   $('#upcoming-waypoints').addClass('hidden');
   $('#metro-section').addClass('hidden');
   $('#metro-v-section').addClass('hidden');
@@ -1058,7 +1052,36 @@ function startDrive() {
   );
 }
 
+function exitDriveFullscreen() {
+  driveFullscreen = false;
+  $('body').removeClass('drive-fullscreen');
+  $('#btn-drive-fullscreen').attr({
+    title: 'Enter fullscreen', 'aria-label': 'Enter fullscreen', 'aria-pressed': 'false',
+  });
+  if (driveNativeFullscreen && document.fullscreenElement === document.documentElement) {
+    document.exitFullscreen().catch(err => console.warn('Could not exit fullscreen:', err));
+  }
+}
+
+async function enterDriveFullscreen() {
+  driveFullscreen = true;
+  $('body').addClass('drive-fullscreen');
+  $('#btn-drive-fullscreen').attr({
+    title: 'Exit fullscreen', 'aria-label': 'Exit fullscreen', 'aria-pressed': 'true',
+  });
+  if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+    try {
+      await document.documentElement.requestFullscreen();
+      driveNativeFullscreen = true;
+      if (!driveFullscreen) exitDriveFullscreen();
+    } catch (err) {
+      console.warn('Native fullscreen unavailable; using the browser viewport:', err);
+    }
+  }
+}
+
 function stopDrive() {
+  if (driveFullscreen) exitDriveFullscreen();
   if (driveState && driveState.watchId !== null) {
     navigator.geolocation.clearWatch(driveState.watchId);
   }
@@ -1072,11 +1095,6 @@ function stopDrive() {
   $('#metro-v-section').addClass('hidden');
   $('#metro-v-inner').empty();
   metroVScrollPaused = false;
-
-  if (mode === 'drive') {
-    $('#drive-idle-section').removeClass('hidden');
-    updateDriveIdleSection();
-  }
 }
 
 /**
@@ -1975,8 +1993,21 @@ $(function () {
     }
   });
 
-  $('#btn-start-drive').on('click', startDrive);
-  $('#btn-stop-drive').on('click',  stopDrive);
+  $('#btn-drive-fullscreen').on('click', () => {
+    if (driveFullscreen) exitDriveFullscreen();
+    else enterDriveFullscreen();
+  });
+  $(document).on('fullscreenchange', () => {
+    if (driveNativeFullscreen && !document.fullscreenElement) {
+      driveNativeFullscreen = false;
+      if (driveFullscreen) exitDriveFullscreen();
+    }
+  });
+  $(document).on('keydown', event => {
+    if (event.key === 'Escape' && driveFullscreen && !document.fullscreenElement) {
+      exitDriveFullscreen();
+    }
+  });
 
   // ── Drive — test mode ─────────────────────────────────────
   $('#btn-test-mode').on('click', function () {
