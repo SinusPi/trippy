@@ -494,6 +494,25 @@ group('3a. SVG renderings – horizontal metro line (buildMetroLineSvg)', () => 
     assert.strictEqual(circles.length, 3, `Expected 3 waypoint circles, got ${circles.length}`);
   });
 
+  test('labels rotate upwards from the top of their corresponding dots', () => {
+    const svg = buildMetroLineSvg(layout, null);
+    const circles = svgEls(svg, 'circle');
+    const labels = svgEls(svg, 'text').filter(text =>
+      TRIP_LONDON_PARIS.waypoints.some(wp => wp.name === text.textContent));
+    assert.strictEqual(labels.length, circles.length);
+    labels.forEach((label, i) => {
+      const x = Number(circles[i].getAttribute('cx'));
+      const y = Number(circles[i].getAttribute('cy')) - Number(circles[i].getAttribute('r'));
+      assert.strictEqual(Number(label.getAttribute('x')), x);
+      assert.strictEqual(Number(label.getAttribute('y')), y);
+      assert.strictEqual(label.getAttribute('transform'), `rotate(-45 ${x} ${y})`);
+      assert.strictEqual(label.getAttribute('text-anchor'), 'start');
+      assert.strictEqual(label.getAttribute('dominant-baseline'), 'text-after-edge');
+    });
+    const trackY = Number(circles[0].getAttribute('cy'));
+    assert(trackY > 106 * 0.7, 'Track should leave most of the SVG height for labels');
+  });
+
   test('waypoint dots are white (not passed) when no position info', () => {
     const svg     = buildMetroLineSvg(layout, null);
     const circles = svgEls(svg, 'circle');

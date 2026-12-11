@@ -1490,11 +1490,10 @@ function buildMetroLineSvg(layout, positionInfo) {
   const { visIdx, visWps, numVisible: nv, collSegDists, collCumDist, fractions, progressFrac } = layout;
 
   // ── Layout constants ───────────────────────────────────────
-  // Two rows of labels, above and below the track
   const SVG_W   = 280;
-  const PAD_H   = 28;   // horizontal padding so end-labels don't clip
-  const TRACK_W = SVG_W - PAD_H * 2;
-  const TRACK_Y = 52;   // y of the track line
+  const PAD_H   = 14;
+  const TRACK_W = SVG_W - PAD_H - 70; // room for the last rotated label
+  const TRACK_Y = 80;
   const DOT_R   = 7;    // waypoint circle radius
   const SVG_H   = 106;  // total SVG height
   const DIST_LABEL_Y = TRACK_Y + DOT_R + 13; // y for inter-segment distance labels
@@ -1565,17 +1564,15 @@ function buildMetroLineSvg(layout, positionInfo) {
       'stroke-width': 2.5,
     }));
 
-    // Label: even indices above, odd below (only if named)
+    // The bottom-left corner of each label touches the top of its dot.
     if (visWps[vi].name) {
-      const above  = vi % 2 === 0;
-      const labelY = above
-        ? TRACK_Y - DOT_R - 6
-        : TRACK_Y + DOT_R + 14;
+      const labelY = TRACK_Y - DOT_R;
       const label  = visWps[vi].name;
 
       svg.appendChild(el('text', {
         x: cx, y: labelY,
-        'text-anchor': 'middle', 'font-size': 9.5,
+        transform: `rotate(-45 ${cx} ${labelY})`,
+        'text-anchor': 'start', 'dominant-baseline': 'text-after-edge', 'font-size': 9.5,
         fill: passed ? '#2563eb' : '#64748b',
         'font-weight': passed ? '600' : '400',
         'font-family': 'system-ui,sans-serif',
