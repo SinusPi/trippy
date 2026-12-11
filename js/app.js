@@ -132,6 +132,21 @@ function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2);
 }
 
+async function loadAppVersion() {
+  try {
+    const response = await fetch('package.json', { cache: 'no-store' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const manifest = await response.json();
+    if (!manifest || typeof manifest.version !== 'string' || !manifest.version.trim()) {
+      throw new Error('Invalid package version');
+    }
+    $('#app-version').text('v' + manifest.version);
+  } catch (error) {
+    $('#app-version').text('version unavailable');
+    console.error('Unable to load app version:', error);
+  }
+}
+
 // ═══════════════════════════════════════════
 // STORAGE
 // ═══════════════════════════════════════════
@@ -1871,6 +1886,7 @@ function confirmImport(data) {
 
 
 $(function () {
+  loadAppVersion();
 
   // ── Mode tabs ──────────────────────────────────────────────
   $('#btn-edit-mode').on('click', () => {
@@ -2257,6 +2273,7 @@ if (typeof module !== 'undefined') {
   module.exports = {
     fmtDist,
     fmtEta,
+    loadAppVersion,
     decodeCompactTrip: ImportExport.decodeCompactTrip,
     encodeTripCompact: ImportExport.encodeTripCompact,
     encodeTripForUrl:  ImportExport.encodeTripForUrl,
