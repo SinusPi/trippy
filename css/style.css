@@ -475,6 +475,71 @@ textarea { resize: vertical; }
   color: var(--muted);
 }
 
+/* ===== FULLSCREEN DRIVE ===== */
+body.drive-fullscreen #sidebar {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  max-height: none;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  border: 0;
+  z-index: 2000;
+}
+body.drive-fullscreen #sidebar > header,
+body.drive-fullscreen #trip-top-section,
+body.drive-fullscreen #mode-tabs,
+body.drive-fullscreen #gps-status,
+body.drive-fullscreen #upcoming-waypoints,
+body.drive-fullscreen #map-container {
+  display: none;
+}
+body.drive-fullscreen #drive-panel {
+  min-height: 0;
+  padding: 8px;
+}
+body.drive-fullscreen #drive-status-section {
+  flex: 1;
+  min-height: 0;
+}
+body.drive-fullscreen #drive-status-section > .section-header { order: 0; }
+body.drive-fullscreen #drive-trip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.drive-fullscreen #progress-card { order: 1; }
+body.drive-fullscreen #progress-card.hidden { display: flex !important; }
+body.drive-fullscreen #metro-section,
+body.drive-fullscreen #metro-v-section {
+  order: 2;
+  flex: 1;
+  min-height: 0;
+}
+body.drive-fullscreen #metro-line-container {
+  flex: 1;
+  min-height: 0;
+}
+body.drive-fullscreen #metro-line-container svg {
+  width: auto;
+  max-width: 100%;
+  max-height: 100%;
+}
+body.drive-fullscreen #metro-v-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+@media (orientation: landscape) {
+  body.drive-fullscreen #metro-v-section { display: none; }
+}
+@media (orientation: portrait) {
+  body.drive-fullscreen #metro-section { display: none; }
+}
+
 /* ===== RESPONSIVE ===== */
 @media (max-width: 600px) {
   body { flex-direction: column; }
@@ -486,4 +551,9 @@ textarea { resize: vertical; }
     border-bottom: 1px solid var(--border);
   }
   #map-container { flex: 1; min-height: 0; }
+  body.map-in-panel { height: auto; min-height: 100vh; overflow-y: auto; }
+  body.map-in-panel #sidebar { max-height: none; overflow-y: visible; border-bottom: none; }
+  body.map-in-panel #map-container { flex: none; height: 60vh; margin-top: 12px; }
+  body.map-in-panel.drive-fullscreen { height: 100vh; height: 100dvh; overflow: hidden; }
+  body.map-in-panel.drive-fullscreen #sidebar { overflow: hidden; }
 }
