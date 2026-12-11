@@ -964,8 +964,56 @@ async function testStorage() {
   }
 }
 
+async function testAppVersion() {
+  const originalFetch = global.fetch;
+  const originalDollar = global.$;
+  const originalError = console.error;
+  let label;
+  let loggedError;
+  global.$ = selector => {
+    assert.strictEqual(selector, '#app-version');
+    return { text: value => { label = value; } };
+  };
+  console.error = (...args) => { loggedError = args; };
+  try {
+    global.fetch = async (url, options) => {
+      assert.strictEqual(url, 'package.json');
+      assert.strictEqual(options.cache, 'no-store');
+      return { ok: true, json: async () => ({ version: require('./package.json').version }) };
+    };
+    await app.loadAppVersion();
+    assert.strictEqual(label, 'v' + require('./package.json').version);
+    console.log('  ✓ displays the current package version');
+    passed++;
+
+    global.fetch = async () => ({ ok: false, status: 404 });
+    await app.loadAppVersion();
+    assert.strictEqual(label, 'version unavailable');
+    assert.match(loggedError[1].message, /HTTP 404/);
+    console.log('  ✓ reports unavailable package metadata');
+    passed++;
+
+    global.fetch = async () => ({ ok: true, json: async () => ({}) });
+    await app.loadAppVersion();
+    assert.strictEqual(label, 'version unavailable');
+    assert.match(loggedError[1].message, /Invalid package version/);
+    console.log('  ✓ rejects missing version metadata');
+    passed++;
+  } catch (e) {
+    failed++;
+    originalError('  ✗ app version:', e);
+  } finally {
+    global.fetch = originalFetch;
+    global.$ = originalDollar;
+    console.error = originalError;
+  }
+}
+
 console.log('\n6. Trip storage');
 testStorage().then(() => {
+  console.log('\n7. App version');
+  return testAppVersion();
+}).then(() => {
   console.log(`\n${'─'.repeat(44)}`);
   console.log(`Results: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exitCode = 1;
