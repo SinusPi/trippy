@@ -136,13 +136,32 @@ function uid() {
 // STORAGE
 // ═══════════════════════════════════════════
 
-function loadTrips() {
-  try { return JSON.parse(localStorage.getItem('trippy_trips') || '[]'); }
-  catch (e) { return []; }
+const API_URL = 'api/index.php';
+let saveTimer = null;
+
+function apiCall(action, payload) {
+  return fetch(API_URL + '?action=' + action, {
+    method: payload ? 'POST' : 'GET',
+    headers: payload ? { 'Content-Type': 'application/json' } : {},
+    body: payload ? JSON.stringify(payload) : undefined,
+    credentials: 'same-origin',
+  }).then(r => r.json().then(j => {
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  }));
 }
 
+async function loadTrips() {
+  const res = await apiCall('trips');
+  return Array.isArray(res.trips) ? res.trips : [];
+}
+
+/** Debounced save of the whole trip list to the server. */
 function saveTrips(trips) {
-  localStorage.setItem('trippy_trips', JSON.stringify(trips));
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    apiCall('trips', { trips }).catch(e => console.error('Saving trips failed:', e));
+  }, 400);
 }
 
 // ═══════════════════════════════════════════
@@ -523,7 +542,7 @@ function duplicateTrip(trip, newName) {
 // APPLICATION STATE
 // ═══════════════════════════════════════════
 
-let trips       = loadTrips();
+let trips       = [];
 let mode        = 'edit';  // 'edit' | 'drive'
 let editTripId  = null;    // ID of trip currently open in edit mode
 /** Undo history for the current trip being edited (up to EDIT_UNDO_LIMIT snapshots). */
@@ -2043,8 +2062,42 @@ $(function () {
   updateUndoRedoButtons();
 
   // ── Initialise ────────────────────────────────────────────
-  populateTripSelector();
-  importTripFromUrl();
+  // ── Login ─────────────────────────────────────────────────
+  async function startSession(user) {
+    $('#login-modal').addClass('hidden');
+    $('#current-user').text(user);
+    $('#user-bar').removeClass('hidden');
+    try { trips = await loadTrips(); }
+    catch (e) { console.error(e); trips = []; }
+    populateTripSelector();
+    importTripFromUrl();
+  }
+
+  async function doLogin() {
+    const name = $('#login-username').val().trim();
+    if (!name) return;
+    try {
+      const res = await apiCall('login', { username: name });
+      await startSession(res.user);
+    } catch (e) {
+      $('#login-error').text(e.message);
+    }
+  }
+
+  $('#btn-login').on('click', doLogin);
+  $('#login-username').on('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  $('#btn-logout').on('click', async function () {
+    await apiCall('logout', {}).catch(() => {});
+    location.reload();
+  });
+
+  apiCall('me').then(res => {
+    if (res.user) startSession(res.user);
+    else $('#login-modal').removeClass('hidden');
+  }).catch(() => {
+    $('#login-error').text('Server unavailable');
+    $('#login-modal').removeClass('hidden');
+  });
 });
 
 // ═══════════════════════════════════════════

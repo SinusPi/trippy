@@ -57,7 +57,7 @@ function assertClose(a, b, delta, msg) {
   };
 }
 
-global.localStorage = { getItem: () => null, setItem: () => {} };
+global.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
 
 // Minimal Leaflet stub – only what top-level app.js code uses at load time
 const _noopLayer = { on: () => _noopLayer, addTo: () => _noopLayer, bindTooltip: () => _noopLayer, remove: () => _noopLayer };
