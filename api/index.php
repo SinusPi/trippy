@@ -83,6 +83,46 @@ switch ($action) {
     case 'me':
         out(['user' => $userName]);
 
+    case 'trip-list':
+        $st = $db->prepare("SELECT trip_id AS id,
+            JSON_UNQUOTE(JSON_EXTRACT(data, '$.name')) AS name,
+            JSON_LENGTH(JSON_EXTRACT(data, '$.waypoints')) AS waypointCount
+            FROM trips WHERE user_id = ? ORDER BY position, trip_id");
+        $st->execute([$uid]);
+        out(['trips' => $st->fetchAll(PDO::FETCH_ASSOC)]);
+
+    case 'trip':
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $trip = $body['trip'] ?? null;
+            $tid = is_array($trip) ? ($trip['id'] ?? null) : null;
+            if (!is_string($tid) || $tid === '' || strlen($tid) > 64 ||
+                !isset($trip['name']) || !is_string($trip['name']) ||
+                !isset($trip['waypoints']) || !is_array($trip['waypoints'])) {
+                out(['error' => 'invalid trip'], 400);
+            }
+            $position = $db->prepare('SELECT COALESCE(MAX(position) + 1, 0) FROM trips WHERE user_id = ?');
+            $position->execute([$uid]);
+            $st = $db->prepare('INSERT INTO trips (user_id, trip_id, position, data)
+                VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE data = VALUES(data)');
+            $st->execute([$uid, $tid, $position->fetchColumn(), json_encode($trip)]);
+            out(['ok' => true]);
+        }
+        $tid = $_GET['id'] ?? '';
+        $st = $db->prepare('SELECT data FROM trips WHERE user_id = ? AND trip_id = ?');
+        $st->execute([$uid, $tid]);
+        $data = $st->fetchColumn();
+        if ($data === false) out(['error' => 'trip not found'], 404);
+        out(['trip' => json_decode($data, true)]);
+
+    case 'delete-trip':
+        $tid = $body['id'] ?? null;
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !is_string($tid) || $tid === '') {
+            out(['error' => 'invalid trip id'], 400);
+        }
+        $db->prepare('DELETE FROM trips WHERE user_id = ? AND trip_id = ?')->execute([$uid, $tid]);
+        out(['ok' => true]);
+
     case 'trips':
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!isset($body['trips']) || !is_array($body['trips'])) out(['error' => 'invalid trips'], 400);

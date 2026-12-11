@@ -36,12 +36,12 @@
 
   <!-- Mode tabs -->
   <div id="mode-tabs">
-    <button id="btn-edit-mode"   class="tab-btn active">✏️ Edit</button>
-    <button id="btn-drive-mode"  class="tab-btn">🚗 Drive</button>
+    <button id="btn-drive-mode"  class="tab-btn active">🚗 Drive</button>
+    <button id="btn-edit-mode"   class="tab-btn">✏️ Edit</button>
   </div>
 
   <!-- ── EDIT PANEL ── -->
-  <div id="edit-panel" class="panel">
+  <div id="edit-panel" class="panel hidden">
 
     <p id="edit-no-trip-msg" class="hint">Select or create a trip above to begin editing.</p>
 
@@ -67,7 +67,7 @@
   </div>
 
   <!-- ── DRIVE PANEL ── -->
-  <div id="drive-panel" class="panel hidden">
+  <div id="drive-panel" class="panel">
 
     <section id="drive-idle-section">
       <p id="drive-idle-msg" class="hint">Select a trip above to start driving.</p>
@@ -141,7 +141,7 @@
 </aside>
 
 <!-- ===== MAP ===== -->
-<main id="map-container">
+<main id="map-container" class="hidden">
   <div id="map"></div>
 </main>
 

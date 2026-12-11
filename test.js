@@ -98,6 +98,7 @@ global.document = new DOMImplementation().createDocument(
   'http://www.w3.org/2000/svg', null, null,
 );
 global.document.cookie = '';
+global.window = { matchMedia: () => ({ matches: false, addEventListener: () => {} }) };
 
 // ═══════════════════════════════════════════
 // LOAD APP
@@ -893,6 +894,74 @@ group('5b. Redo history', () => {
 
 });
 
-console.log(`\n${'─'.repeat(44)}`);
-console.log(`Results: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+async function testStorage() {
+  const originalFetch = global.fetch;
+  const calls = [];
+  let releaseFirstSave;
+  const firstSave = new Promise(resolve => { releaseFirstSave = resolve; });
+  let blockSave = false;
+  global.fetch = async (url, options) => {
+    const payload = options.body && JSON.parse(options.body);
+    calls.push({ url, payload });
+    if (url.endsWith('action=trip-list')) {
+      return { ok: true, json: async () => ({ trips: [
+        { id: 'a', name: 'A', waypointCount: 0 },
+        { id: 'b', name: 'B', waypointCount: 1 },
+      ] }) };
+    }
+    if (url.endsWith('action=trip&id=a')) {
+      return { ok: true, json: async () => ({ trip: { id: 'a', name: 'A', waypoints: [] } }) };
+    }
+    if (blockSave && url.endsWith('action=trip')) {
+      blockSave = false;
+      await firstSave;
+    }
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+  try {
+    app.trips = await app.loadTrips();
+    const [a, sameA] = await Promise.all([app.loadTrip('a'), app.loadTrip('a')]);
+    assert.strictEqual(a, sameA);
+    assert.strictEqual(calls.filter(c => c.url.includes('action=trip&id=')).length, 1);
+    assert.strictEqual(app.trips[1].waypoints, undefined);
+    console.log('  ✓ trip summaries and selected trip load independently');
+    passed++;
+
+    blockSave = true;
+    app.saveTrip(a);
+    const save1 = app.flushTripSave('a');
+    await Promise.resolve();
+    a.name = 'Updated';
+    app.saveTrip(a);
+    const save2 = app.flushTripSave('a');
+    const deletion = app.deleteTrip('a');
+    releaseFirstSave();
+    await Promise.all([save1, save2, deletion]);
+    const writes = calls.filter(c => c.payload);
+    assert.deepStrictEqual(writes.map(c => c.url.split('action=')[1]), ['trip', 'trip', 'delete-trip']);
+    assert.strictEqual(writes[0].payload.trip.name, 'A');
+    assert.strictEqual(writes[1].payload.trip.name, 'Updated');
+    assert.deepStrictEqual(writes[2].payload, { id: 'a' });
+    console.log('  ✓ saves and deletion are scoped and ordered per trip');
+    passed++;
+
+    calls.length = 0;
+    app.saveTrip({ id: 'new', name: 'New', waypoints: [] });
+    await app.deleteTrip('new');
+    assert.deepStrictEqual(calls.map(c => c.url.split('action=')[1]), ['delete-trip']);
+    console.log('  ✓ deleting an unsaved trip cancels its pending save');
+    passed++;
+  } catch (e) {
+    failed++;
+    console.error('  ✗ trip storage:', e);
+  } finally {
+    global.fetch = originalFetch;
+  }
+}
+
+console.log('\n6. Trip storage');
+testStorage().then(() => {
+  console.log(`\n${'─'.repeat(44)}`);
+  console.log(`Results: ${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exitCode = 1;
+});
