@@ -23,57 +23,63 @@ try {
         name VARCHAR(64) NOT NULL UNIQUE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) DEFAULT CHARSET=utf8mb4');
-    $db->exec('CREATE TABLE IF NOT EXISTS user_trips (
-        user_id INT PRIMARY KEY,
-        trips LONGTEXT NOT NULL,
+    $db->exec('CREATE TABLE IF NOT EXISTS trips (
+        user_id INT NOT NULL,
+        trip_id VARCHAR(64) NOT NULL,
+        position INT NOT NULL DEFAULT 0,
+        data LONGTEXT NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, trip_id),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) DEFAULT CHARSET=utf8mb4');
 } catch (Exception $e) {
     out(['error' => 'database unavailable'], 500);
 }
 
-session_set_cookie_params(['lifetime' => 60 * 60 * 24 * 365, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
-session_start();
+// Passwordless: the client remembers the user name in the "trippy_user" cookie
+// and the server trusts it. Logging out is just the client deleting that cookie.
+function currentUser(PDO $db, $create = false) {
+    $name = trim((string)($_COOKIE['trippy_user'] ?? ''));
+    if ($name === '' || mb_strlen($name) > 64) return null;
+    if ($create) $db->prepare('INSERT IGNORE INTO users (name) VALUES (?)')->execute([$name]);
+    $st = $db->prepare('SELECT id FROM users WHERE name = ?');
+    $st->execute([$name]);
+    $id = $st->fetchColumn();
+    return $id === false ? null : (int)$id;
+}
 
 $action = $_GET['action'] ?? '';
 $body = json_decode(file_get_contents('php://input'), true) ?: [];
-$uid = $_SESSION['uid'] ?? null;
+$uid = currentUser($db, $action === 'login');
 
 switch ($action) {
     case 'login':
-        $name = trim((string)($body['username'] ?? ''));
-        if ($name === '' || mb_strlen($name) > 64) out(['error' => 'invalid username'], 400);
-        $db->prepare('INSERT IGNORE INTO users (name) VALUES (?)')->execute([$name]);
-        $st = $db->prepare('SELECT id, name FROM users WHERE name = ?');
-        $st->execute([$name]);
-        $u = $st->fetch(PDO::FETCH_ASSOC);
-        session_regenerate_id(true);
-        $_SESSION['uid'] = (int)$u['id'];
-        out(['user' => $u['name']]);
-
-    case 'logout':
-        session_destroy();
+        if (!$uid) out(['error' => 'invalid username'], 400);
         out(['ok' => true]);
-
-    case 'me':
-        if (!$uid) out(['user' => null]);
-        $st = $db->prepare('SELECT name FROM users WHERE id = ?');
-        $st->execute([$uid]);
-        out(['user' => $st->fetchColumn() ?: null]);
 
     case 'trips':
         if (!$uid) out(['error' => 'not logged in'], 401);
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!isset($body['trips']) || !is_array($body['trips'])) out(['error' => 'invalid trips'], 400);
-            $db->prepare('INSERT INTO user_trips (user_id, trips) VALUES (?, ?)
-                ON DUPLICATE KEY UPDATE trips = VALUES(trips)')
-               ->execute([$uid, json_encode($body['trips'])]);
+            $db->beginTransaction();
+            $ids = [];
+            $up = $db->prepare('INSERT INTO trips (user_id, trip_id, position, data) VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE position = VALUES(position), data = VALUES(data)');
+            foreach (array_values($body['trips']) as $i => $trip) {
+                $tid = (string)($trip['id'] ?? '');
+                if ($tid === '' || strlen($tid) > 64) { $db->rollBack(); out(['error' => 'invalid trip id'], 400); }
+                $ids[] = $tid;
+                $up->execute([$uid, $tid, $i, json_encode($trip)]);
+            }
+            $sql = 'DELETE FROM trips WHERE user_id = ?';
+            if ($ids) $sql .= ' AND trip_id NOT IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+            $db->prepare($sql)->execute(array_merge([$uid], $ids));
+            $db->commit();
             out(['ok' => true]);
         }
-        $st = $db->prepare('SELECT trips FROM user_trips WHERE user_id = ?');
+        $st = $db->prepare('SELECT data FROM trips WHERE user_id = ? ORDER BY position');
         $st->execute([$uid]);
-        out(['trips' => json_decode($st->fetchColumn() ?: '[]', true)]);
+        out(['trips' => array_map(fn($d) => json_decode($d, true), $st->fetchAll(PDO::FETCH_COLUMN))]);
 
     default:
         out(['error' => 'unknown action'], 404);

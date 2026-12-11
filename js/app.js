@@ -2063,6 +2063,19 @@ $(function () {
 
   // ── Initialise ────────────────────────────────────────────
   // ── Login ─────────────────────────────────────────────────
+  // The user name is remembered in a cookie; logout just deletes it.
+  const USER_COOKIE = 'trippy_user';
+
+  function getUserCookie() {
+    const m = document.cookie.match(new RegExp('(?:^|; )' + USER_COOKIE + '=([^;]*)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  function setUserCookie(name) {
+    const age = name ? 60 * 60 * 24 * 365 : 0;
+    document.cookie = USER_COOKIE + '=' + encodeURIComponent(name) + '; max-age=' + age + '; path=/; SameSite=Lax';
+  }
+
   async function startSession(user) {
     $('#login-modal').addClass('hidden');
     $('#current-user').text(user);
@@ -2076,28 +2089,26 @@ $(function () {
   async function doLogin() {
     const name = $('#login-username').val().trim();
     if (!name) return;
+    setUserCookie(name);
     try {
-      const res = await apiCall('login', { username: name });
-      await startSession(res.user);
+      await apiCall('login', {});
+      await startSession(name);
     } catch (e) {
+      setUserCookie('');
       $('#login-error').text(e.message);
     }
   }
 
   $('#btn-login').on('click', doLogin);
   $('#login-username').on('keydown', e => { if (e.key === 'Enter') doLogin(); });
-  $('#btn-logout').on('click', async function () {
-    await apiCall('logout', {}).catch(() => {});
+  $('#btn-logout').on('click', function () {
+    setUserCookie('');
     location.reload();
   });
 
-  apiCall('me').then(res => {
-    if (res.user) startSession(res.user);
-    else $('#login-modal').removeClass('hidden');
-  }).catch(() => {
-    $('#login-error').text('Server unavailable');
-    $('#login-modal').removeClass('hidden');
-  });
+  const savedUser = getUserCookie();
+  if (savedUser) startSession(savedUser);
+  else $('#login-modal').removeClass('hidden');
 });
 
 // ═══════════════════════════════════════════
