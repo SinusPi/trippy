@@ -57,7 +57,7 @@ function assertClose(a, b, delta, msg) {
   };
 }
 
-global.localStorage = { getItem: () => null, setItem: () => {} };
+global.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
 
 // Minimal Leaflet stub – only what top-level app.js code uses at load time
 const _noopLayer = { on: () => _noopLayer, addTo: () => _noopLayer, bindTooltip: () => _noopLayer, remove: () => _noopLayer };
@@ -97,6 +97,7 @@ const { DOMImplementation } = require('@xmldom/xmldom');
 global.document = new DOMImplementation().createDocument(
   'http://www.w3.org/2000/svg', null, null,
 );
+global.document.cookie = '';
 
 // ═══════════════════════════════════════════
 // LOAD APP

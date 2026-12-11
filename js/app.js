@@ -136,13 +136,47 @@ function uid() {
 // STORAGE
 // ═══════════════════════════════════════════
 
-function loadTrips() {
-  try { return JSON.parse(localStorage.getItem('trippy_trips') || '[]'); }
-  catch (e) { return []; }
+const API_URL = 'api/index.php';
+let saveTimer = null;
+
+const TOKEN_COOKIE = 'trippy_token';
+
+function getToken() {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + TOKEN_COOKIE + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : '';
 }
 
+function setToken(token) {
+  const age = token ? 60 * 60 * 24 * 365 : 0;
+  document.cookie = TOKEN_COOKIE + '=' + encodeURIComponent(token) + '; max-age=' + age + '; path=/; SameSite=Lax';
+}
+
+function apiCall(action, payload) {
+  return fetch(API_URL + '?action=' + action, {
+    method: payload ? 'POST' : 'GET',
+    headers: Object.assign(
+      payload ? { 'Content-Type': 'application/json' } : {},
+      getToken() ? { Authorization: 'Bearer ' + getToken() } : {}
+    ),
+    body: payload ? JSON.stringify(payload) : undefined,
+    credentials: 'same-origin',
+  }).then(r => r.json().then(j => {
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  }));
+}
+
+async function loadTrips() {
+  const res = await apiCall('trips');
+  return Array.isArray(res.trips) ? res.trips : [];
+}
+
+/** Debounced save of the whole trip list to the server. */
 function saveTrips(trips) {
-  localStorage.setItem('trippy_trips', JSON.stringify(trips));
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    apiCall('trips', { trips }).catch(e => console.error('Saving trips failed:', e));
+  }, 400);
 }
 
 // ═══════════════════════════════════════════
@@ -523,7 +557,7 @@ function duplicateTrip(trip, newName) {
 // APPLICATION STATE
 // ═══════════════════════════════════════════
 
-let trips       = loadTrips();
+let trips       = [];
 let mode        = 'edit';  // 'edit' | 'drive'
 let editTripId  = null;    // ID of trip currently open in edit mode
 /** Undo history for the current trip being edited (up to EDIT_UNDO_LIMIT snapshots). */
@@ -2058,8 +2092,61 @@ $(function () {
   updateUndoRedoButtons();
 
   // ── Initialise ────────────────────────────────────────────
-  populateTripSelector();
-  importTripFromUrl();
+  // ── Login ─────────────────────────────────────────────────
+  // The auth token from the login action is remembered in a cookie; logout just deletes it.
+  /** One-time migration of trips from the old localStorage storage to the server. */
+  async function importLegacyTrips() {
+    let legacy;
+    try { legacy = JSON.parse(localStorage.getItem('trippy_trips') || '[]'); }
+    catch (e) { return; }
+    if (!Array.isArray(legacy) || !legacy.length) return;
+    const known = new Set(trips.map(t => t.id));
+    const added = legacy.filter(t => t && t.id && !known.has(t.id));
+    try {
+      if (added.length) await apiCall('trips', { trips: trips.concat(added) });
+      trips = trips.concat(added);
+      localStorage.removeItem('trippy_trips');
+    } catch (e) { console.error('Legacy import failed:', e); }
+  }
+
+  async function startSession(user) {
+    $('#login-modal').addClass('hidden');
+    $('#current-user').text(user);
+    $('#user-bar').removeClass('hidden');
+    try { trips = await loadTrips(); }
+    catch (e) { console.error(e); trips = []; }
+    await importLegacyTrips();
+    populateTripSelector();
+    importTripFromUrl();
+  }
+
+  async function doLogin() {
+    const name = $('#login-username').val().trim();
+    if (!name) return;
+    try {
+      const res = await apiCall('login', { username: name });
+      setToken(res.token);
+      await startSession(res.user);
+    } catch (e) {
+      $('#login-error').text(e.message);
+    }
+  }
+
+  $('#btn-login').on('click', doLogin);
+  $('#login-username').on('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  $('#btn-logout').on('click', function () {
+    setToken('');
+    location.reload();
+  });
+
+  if (getToken()) {
+    apiCall('me').then(res => startSession(res.user)).catch(() => {
+      setToken('');
+      $('#login-modal').removeClass('hidden');
+    });
+  } else {
+    $('#login-modal').removeClass('hidden');
+  }
 });
 
 // ═══════════════════════════════════════════
