@@ -513,6 +513,16 @@ group('3a. SVG renderings – horizontal metro line (buildMetroLineSvg)', () => 
     assert(trackY > 106 * 0.7, 'Track should leave most of the SVG height for labels');
   });
 
+  test('track uses available width while reserving space for the last label', () => {
+    const svg = buildMetroLineSvg(layout, null, { svgWidth: 420, endLabelWidth: 30 });
+    const circles = svgEls(svg, 'circle');
+    const first = Number(circles[0].getAttribute('cx'));
+    const last = Number(circles[circles.length - 1].getAttribute('cx'));
+    assert.strictEqual(first, 14);
+    assert(last > 380, 'Track should extend close to the right edge');
+    assert(420 - last >= (30 + 12) / Math.SQRT2, 'Last label must fit');
+  });
+
   test('waypoint dots are white (not passed) when no position info', () => {
     const svg     = buildMetroLineSvg(layout, null);
     const circles = svgEls(svg, 'circle');

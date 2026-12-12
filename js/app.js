@@ -1177,6 +1177,7 @@ function exitDriveFullscreen() {
   $('#btn-drive-fullscreen').attr({
     title: 'Enter fullscreen', 'aria-label': 'Enter fullscreen', 'aria-pressed': 'false',
   });
+  requestAnimationFrame(refreshMetroLine);
   if (driveNativeFullscreen && document.fullscreenElement === document.documentElement) {
     document.exitFullscreen().catch(err => console.warn('Could not exit fullscreen:', err));
   }
@@ -1188,6 +1189,7 @@ async function enterDriveFullscreen() {
   $('#btn-drive-fullscreen').attr({
     title: 'Exit fullscreen', 'aria-label': 'Exit fullscreen', 'aria-pressed': 'true',
   });
+  requestAnimationFrame(refreshMetroLine);
   if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
     try {
       await document.documentElement.requestFullscreen();
@@ -1486,13 +1488,18 @@ function computeMetroLayout(mode, wps, segDists, info = null) {
   return { visIdx, visWps, numVisible, collSegDists, collCumDist, fractions, progressFrac };
 }
 
-function buildMetroLineSvg(layout, positionInfo) {
+function metroLabel(name) {
+  return name.length > 10 ? name.slice(0, 9) + '…' : name;
+}
+
+function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth = 80 } = {}) {
   const { visIdx, visWps, numVisible: nv, collSegDists, collCumDist, fractions, progressFrac } = layout;
 
   // ── Layout constants ───────────────────────────────────────
-  const SVG_W   = 280;
+  const SVG_W   = svgWidth;
   const PAD_H   = 14;
-  const TRACK_W = SVG_W - PAD_H - 70; // room for the last rotated label
+  const PAD_R   = Math.max(PAD_H, Math.ceil((endLabelWidth + 12) / Math.SQRT2 + 2));
+  const TRACK_W = SVG_W - PAD_H - PAD_R;
   const TRACK_Y = 80;
   const DOT_R   = 7;    // waypoint circle radius
   const SVG_H   = 106;  // total SVG height
@@ -1567,7 +1574,7 @@ function buildMetroLineSvg(layout, positionInfo) {
     // The bottom-left corner of each label touches the top of its dot.
     if (visWps[vi].name) {
       const labelY = TRACK_Y - DOT_R;
-      const label  = visWps[vi].name;
+      const label  = metroLabel(visWps[vi].name);
 
       svg.appendChild(el('text', {
         x: cx, y: labelY,
@@ -1576,7 +1583,7 @@ function buildMetroLineSvg(layout, positionInfo) {
         fill: passed ? '#2563eb' : '#64748b',
         'font-weight': passed ? '600' : '400',
         'font-family': 'system-ui,sans-serif',
-      }, label.length > 10 ? label.slice(0, 9) + '…' : label));
+      }, label));
     }
   });
 
@@ -1628,7 +1635,19 @@ function renderMetroLine(trip, info, segData) {
   const layout = computeMetroLayout(metroMode, trip.waypoints, segData.segDists, info);
   if (!layout) { $container.empty(); return; }
 
-  $container.empty().append(buildMetroLineSvg(layout, info));
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  context.font = '600 9.5px system-ui, sans-serif';
+  const lastName = layout.visWps[layout.visWps.length - 1].name;
+  const endLabelWidth = lastName ? context.measureText(metroLabel(lastName)).width : 0;
+  const container = $container[0];
+  const width = container.clientWidth;
+  const height = container.clientHeight - 8;
+  const svgWidth = driveFullscreen && width > 0 && height > 0
+    ? Math.max(280, 106 * width / height)
+    : 280;
+
+  $container.empty().append(buildMetroLineSvg(layout, info, { svgWidth, endLabelWidth }));
 }
 
 // ═══════════════════════════════════════════
@@ -2118,6 +2137,9 @@ $(function () {
   $('#btn-drive-fullscreen').on('click', () => {
     if (driveFullscreen) exitDriveFullscreen();
     else enterDriveFullscreen();
+  });
+  $(window).on('resize', () => {
+    if (driveFullscreen) requestAnimationFrame(refreshMetroLine);
   });
   $(document).on('fullscreenchange', () => {
     if (driveNativeFullscreen && !document.fullscreenElement) {
