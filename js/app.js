@@ -1489,7 +1489,7 @@ function computeMetroLayout(mode, wps, segDists, info = null) {
 }
 
 function metroLabel(name) {
-  return name.length > 10 ? name.slice(0, 9) + '…' : name;
+  return name.length > 12 ? name.slice(0, 11) + '…' : name;
 }
 
 function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth = 80 } = {}) {
@@ -1540,21 +1540,19 @@ function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth
     }));
   }
 
-  // ── Inter-segment distance labels (proportional mode only) ──
+  // ── Inter-segment distance labels ──
   // Shows the combined distance of each collapsed segment.
-  if (metroMode === 'proportional') {
-    for (let vi = 0; vi < nv - 1; vi++) {
-      const x1 = PAD_H + TRACK_W * fractions[vi];
-      const x2 = PAD_H + TRACK_W * fractions[vi + 1];
-      const mx = (x1 + x2) / 2;
-      // Only draw if there's reasonable horizontal room
-      if (x2 - x1 > MIN_LABEL_WIDTH_PX) {
-        svg.appendChild(el('text', {
-          x: mx, y: DIST_LABEL_Y + 2,
-          'text-anchor': 'middle', 'font-size': 8,
-          fill: '#94a3b8', 'font-family': 'system-ui,sans-serif',
-        }, fmtDist(collSegDists[vi])));
-      }
+  for (let vi = 0; vi < nv - 1; vi++) {
+    const x1 = PAD_H + TRACK_W * fractions[vi];
+    const x2 = PAD_H + TRACK_W * fractions[vi + 1];
+    const mx = (x1 + x2) / 2;
+    // Only draw if there's reasonable horizontal room
+    if (x2 - x1 > MIN_LABEL_WIDTH_PX) {
+      svg.appendChild(el('text', {
+        x: mx, y: DIST_LABEL_Y + 2,
+        'text-anchor': 'middle', 'font-size': 8,
+        fill: '#94a3b8', 'font-family': 'system-ui,sans-serif',
+      }, fmtDist(collSegDists[vi])));
     }
   }
 

@@ -523,6 +523,25 @@ group('3a. SVG renderings – horizontal metro line (buildMetroLineSvg)', () => 
     assert(420 - last >= (30 + 12) / Math.SQRT2, 'Last label must fit');
   });
 
+  test('long labels retain up to twelve characters or eleven plus an ellipsis', () => {
+    const wps = [
+      { name: '123456789012' },
+      { name: '1234567890123' },
+    ];
+    const svg = buildMetroLineSvg(computeMetroLayout('even', wps, [1000]), null);
+    const labels = svgEls(svg, 'text').filter(text => text.getAttribute('transform'));
+    assert.deepStrictEqual(labels.map(label => label.textContent), ['123456789012', '12345678901…']);
+  });
+
+  test('segment distances follow each spacing layout and collapse unnamed waypoints', () => {
+    const wps = [{ name: 'Start' }, { name: '' }, { name: 'Middle' }, { name: 'End' }];
+    for (const mode of ['proportional', 'even', 'smart']) {
+      const svg = buildMetroLineSvg(computeMetroLayout(mode, wps, [1000, 2000, 4000]), null);
+      const labels = svgEls(svg, 'text').filter(text => text.getAttribute('text-anchor') === 'middle');
+      assert.deepStrictEqual(labels.map(label => label.textContent), [fmtDist(3000), fmtDist(4000)], mode);
+    }
+  });
+
   test('waypoint dots are white (not passed) when no position info', () => {
     const svg     = buildMetroLineSvg(layout, null);
     const circles = svgEls(svg, 'circle');
