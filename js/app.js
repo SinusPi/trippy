@@ -2141,6 +2141,11 @@ $(function () {
   $(window).on('resize', () => {
     if (driveFullscreen) requestAnimationFrame(refreshMetroLine);
   });
+  new ResizeObserver(() => {
+    if (!driveFullscreen || !driveState) return;
+    const trip = trips.find(t => t.id === driveState.tripId);
+    renderMetroLine(trip, driveState.lastPositionInfo, driveState.segData);
+  }).observe(document.getElementById('metro-line-container'));
   $(document).on('fullscreenchange', () => {
     if (driveNativeFullscreen && !document.fullscreenElement) {
       driveNativeFullscreen = false;
