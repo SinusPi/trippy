@@ -640,6 +640,8 @@ const EDIT_UNDO_LIMIT = 10;
 let driveState  = null;
 /** @type {'proportional'|'even'|'smart'} */
 let metroMode = 'proportional';
+let metroZoom = 1;
+let metroPan = 0; // track widths from the left edge of the unzoomed diagram
 let metroVScrollPaused = false; // true while the user holds down on the vertical metro scroll box
 let driveFullscreen = false;
 let driveNativeFullscreen = false;
@@ -1134,6 +1136,8 @@ function startDrive() {
   const trip = trips.find(t => t.id === tripId);
   if (!trip || !Array.isArray(trip.waypoints) || trip.waypoints.length < 2) return;
 
+  metroZoom = 1;
+  metroPan = 0;
   driveState = { tripId, watchId: null, posLatLng: null, lastPositionInfo: null, testMode: false, gpsHistory: [],
                   segData: computeSegmentDistances(trip.waypoints) };
 
@@ -1492,7 +1496,7 @@ function metroLabel(name) {
   return name.length > 12 ? name.slice(0, 11) + '…' : name;
 }
 
-function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth = 80 } = {}) {
+function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth = 80, zoom = 1, pan = 0 } = {}) {
   const { visIdx, visWps, numVisible: nv, collSegDists, collCumDist, fractions, progressFrac } = layout;
 
   // ── Layout constants ───────────────────────────────────────
@@ -1501,9 +1505,10 @@ function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth
   const PAD_R   = Math.max(PAD_H, Math.ceil((endLabelWidth + 12) / Math.SQRT2 + 2));
   const TRACK_W = SVG_W - PAD_H - PAD_R;
   const TRACK_Y = 80;
-  const DOT_R   = 7;    // waypoint circle radius
+  const DOT_R   = 7 * (1 + (zoom - 1) / 8);
   const SVG_H   = 106;  // total SVG height
-  const DIST_LABEL_Y = TRACK_Y + DOT_R + 13; // y for inter-segment distance labels
+  const DIST_LABEL_Y = TRACK_Y + 7 + 13; // y for inter-segment distance labels
+  const zoomX = x => PAD_H + (x - PAD_H) * zoom - pan * TRACK_W;
 
   // Has a visible waypoint been passed?
   function isPassed(vi) {
@@ -1522,20 +1527,21 @@ function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth
 
   const svg = el('svg', {
     width: '100%', viewBox: `0 0 ${SVG_W} ${SVG_H}`,
+    'data-track-start': PAD_H, 'data-track-width': TRACK_W,
     style: 'display:block; overflow:visible',
   });
 
   // ── Background track ──
   svg.appendChild(el('line', {
-    x1: PAD_H, y1: TRACK_Y, x2: PAD_H + TRACK_W, y2: TRACK_Y,
+    x1: zoomX(PAD_H), y1: TRACK_Y, x2: zoomX(PAD_H + TRACK_W), y2: TRACK_Y,
     stroke: '#cbd5e1', 'stroke-width': 5, 'stroke-linecap': 'round',
   }));
 
   // ── Completed portion ──
   if (progressFrac !== null) {
     svg.appendChild(el('line', {
-      x1: PAD_H, y1: TRACK_Y,
-      x2: PAD_H + TRACK_W * progressFrac, y2: TRACK_Y,
+      x1: zoomX(PAD_H), y1: TRACK_Y,
+      x2: zoomX(PAD_H + TRACK_W * progressFrac), y2: TRACK_Y,
       stroke: '#2563eb', 'stroke-width': 5, 'stroke-linecap': 'round',
     }));
   }
@@ -1543,8 +1549,8 @@ function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth
   // ── Inter-segment distance labels ──
   // Shows the combined distance of each collapsed segment.
   for (let vi = 0; vi < nv - 1; vi++) {
-    const x1 = PAD_H + TRACK_W * fractions[vi];
-    const x2 = PAD_H + TRACK_W * fractions[vi + 1];
+    const x1 = zoomX(PAD_H + TRACK_W * fractions[vi]);
+    const x2 = zoomX(PAD_H + TRACK_W * fractions[vi + 1]);
     const mx = (x1 + x2) / 2;
     // Only draw if there's reasonable horizontal room
     if (x2 - x1 > MIN_LABEL_WIDTH_PX) {
@@ -1558,7 +1564,7 @@ function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth
 
   // ── Waypoint dots + labels (only visible / named waypoints) ──
   fractions.forEach((frac, vi) => {
-    const cx     = PAD_H + TRACK_W * frac;
+    const cx     = zoomX(PAD_H + TRACK_W * frac);
     const passed = isPassed(vi);
 
     // Dot
@@ -1587,7 +1593,7 @@ function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth
 
   // ── Position indicator (filled circle + blinking ring) ──
   if (progressFrac !== null) {
-    const px = PAD_H + TRACK_W * progressFrac;
+    const px = zoomX(PAD_H + TRACK_W * progressFrac);
 
     // Ring
     svg.appendChild(el('circle', {
@@ -1645,7 +1651,71 @@ function renderMetroLine(trip, info, segData) {
     ? Math.max(280, 106 * width / height)
     : 280;
 
-  $container.empty().append(buildMetroLineSvg(layout, info, { svgWidth, endLabelWidth }));
+  $container.empty().append(buildMetroLineSvg(layout, info, {
+    svgWidth, endLabelWidth, zoom: metroZoom, pan: metroPan,
+  }));
+  $container.toggleClass('metro-zoomed', metroZoom > 1);
+}
+
+function setMetroZoom(zoom, oldAnchor, newAnchor = oldAnchor) {
+  const nextZoom = Math.max(1, Math.min(5, zoom));
+  metroPan = Math.max(0, Math.min(nextZoom - 1,
+    (metroPan + oldAnchor) * nextZoom / metroZoom - newAnchor));
+  metroZoom = nextZoom;
+}
+
+function panMetro(delta) {
+  metroPan = Math.max(0, Math.min(metroZoom - 1, metroPan - delta));
+}
+
+function initMetroGestures(container) {
+  const pointers = new Map();
+  const anchor = clientX => {
+    const svg = container.querySelector('svg');
+    const rect = svg.getBoundingClientRect();
+    const svgX = (clientX - rect.left) / rect.width * svg.viewBox.baseVal.width;
+    return (svgX - Number(svg.getAttribute('data-track-start'))) /
+      Number(svg.getAttribute('data-track-width'));
+  };
+  const redraw = () => {
+    if (!driveState) return;
+    const trip = trips.find(t => t.id === driveState.tripId);
+    renderMetroLine(trip, driveState.lastPositionInfo, driveState.segData);
+  };
+  container.addEventListener('wheel', event => {
+    if (!driveState || !container.querySelector('svg')) return;
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? container.clientHeight : 1);
+    setMetroZoom(metroZoom * Math.exp(-delta * 0.002), anchor(event.clientX));
+    redraw();
+  }, { passive: false });
+  container.addEventListener('pointerdown', event => {
+    if (!driveState || !container.querySelector('svg') || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    container.setPointerCapture(event.pointerId);
+  });
+  container.addEventListener('pointermove', event => {
+    if (!pointers.has(event.pointerId)) return;
+    const before = [...pointers.values()];
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const after = [...pointers.values()];
+    if (before.length === 1) {
+      panMetro(anchor(after[0].x) - anchor(before[0].x));
+    } else if (before.length === 2) {
+      const distance = points => Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
+      const previousDistance = distance(before);
+      if (previousDistance > 0) {
+        setMetroZoom(metroZoom * distance(after) / previousDistance,
+          anchor((before[0].x + before[1].x) / 2),
+          anchor((after[0].x + after[1].x) / 2));
+      }
+    }
+    redraw();
+  });
+  const endPointer = event => pointers.delete(event.pointerId);
+  container.addEventListener('pointerup', endPointer);
+  container.addEventListener('pointercancel', endPointer);
+  container.addEventListener('lostpointercapture', endPointer);
 }
 
 // ═══════════════════════════════════════════
@@ -2136,6 +2206,7 @@ $(function () {
     if (driveFullscreen) exitDriveFullscreen();
     else enterDriveFullscreen();
   });
+  initMetroGestures(document.getElementById('metro-line-container'));
   $(window).on('resize', () => {
     if (driveFullscreen) requestAnimationFrame(refreshMetroLine);
   });
