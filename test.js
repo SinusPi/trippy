@@ -542,6 +542,38 @@ group('3a. SVG renderings – horizontal metro line (buildMetroLineSvg)', () => 
     }
   });
 
+  test('horizontal zoom spreads nodes and reveals distances without enlarging text', () => {
+    const wps = [{ name: 'Start' }, { name: 'Nearby' }, { name: 'End' }];
+    const tripLayout = computeMetroLayout('proportional', wps, [50, 950]);
+    const normal = buildMetroLineSvg(tripLayout, null);
+    const zoomed = buildMetroLineSvg(tripLayout, null, { zoom: 5, pan: 1 });
+    const normalDots = svgEls(normal, 'circle');
+    const zoomedDots = svgEls(zoomed, 'circle');
+    assertClose(Number(zoomedDots[0].getAttribute('r')) / Number(normalDots[0].getAttribute('r')), 1.5, 1e-9);
+    assertClose(
+      (Number(zoomedDots[1].getAttribute('cx')) - Number(zoomedDots[0].getAttribute('cx'))) /
+      (Number(normalDots[1].getAttribute('cx')) - Number(normalDots[0].getAttribute('cx'))),
+      5, 1e-9,
+    );
+    const distanceLabels = svg => svgEls(svg, 'text').filter(text => text.getAttribute('text-anchor') === 'middle');
+    assert.strictEqual(distanceLabels(normal).length, 1);
+    assert.strictEqual(distanceLabels(zoomed).length, 2);
+    const nodeLabels = svg => svgEls(svg, 'text').filter(text => text.getAttribute('transform'));
+    assert.strictEqual(nodeLabels(zoomed)[0].getAttribute('font-size'), nodeLabels(normal)[0].getAttribute('font-size'));
+    assert.strictEqual(distanceLabels(zoomed)[0].getAttribute('font-size'), distanceLabels(normal)[0].getAttribute('font-size'));
+    zoomedDots.forEach((dot, i) => {
+      assert.strictEqual(nodeLabels(zoomed)[i].getAttribute('x'), dot.getAttribute('cx'));
+    });
+    assert.strictEqual(Number(nodeLabels(zoomed)[0].getAttribute('y')),
+      Number(zoomedDots[0].getAttribute('cy')) - Number(zoomedDots[0].getAttribute('r')));
+    const zoomedStart = buildMetroLineSvg(tripLayout, null, { zoom: 5, pan: 0 });
+    const zoomedEnd = buildMetroLineSvg(tripLayout, null, { zoom: 5, pan: 4 });
+    assertClose(Number(svgEls(zoomedStart, 'circle')[0].getAttribute('cx')),
+      Number(normalDots[0].getAttribute('cx')), 1e-9);
+    assertClose(Number(svgEls(zoomedEnd, 'circle')[2].getAttribute('cx')),
+      Number(normalDots[2].getAttribute('cx')), 1e-9);
+  });
+
   test('waypoint dots are white (not passed) when no position info', () => {
     const svg     = buildMetroLineSvg(layout, null);
     const circles = svgEls(svg, 'circle');

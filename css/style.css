@@ -406,7 +406,11 @@ textarea { resize: vertical; }
   align-items: center;
   justify-content: center;
   padding: 4px 0;
+  touch-action: none;
+  user-select: none;
 }
+#metro-line-container.metro-zoomed { cursor: grab; }
+#metro-line-container.metro-zoomed:active { cursor: grabbing; }
 #metro-line-container svg {
   display: block;
   width: 100%;
