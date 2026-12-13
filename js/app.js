@@ -1177,6 +1177,7 @@ function exitDriveFullscreen() {
   $('#btn-drive-fullscreen').attr({
     title: 'Enter fullscreen', 'aria-label': 'Enter fullscreen', 'aria-pressed': 'false',
   });
+  requestAnimationFrame(refreshMetroLine);
   if (driveNativeFullscreen && document.fullscreenElement === document.documentElement) {
     document.exitFullscreen().catch(err => console.warn('Could not exit fullscreen:', err));
   }
@@ -1188,6 +1189,7 @@ async function enterDriveFullscreen() {
   $('#btn-drive-fullscreen').attr({
     title: 'Exit fullscreen', 'aria-label': 'Exit fullscreen', 'aria-pressed': 'true',
   });
+  requestAnimationFrame(refreshMetroLine);
   if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
     try {
       await document.documentElement.requestFullscreen();
@@ -1486,15 +1488,19 @@ function computeMetroLayout(mode, wps, segDists, info = null) {
   return { visIdx, visWps, numVisible, collSegDists, collCumDist, fractions, progressFrac };
 }
 
-function buildMetroLineSvg(layout, positionInfo) {
+function metroLabel(name) {
+  return name.length > 12 ? name.slice(0, 11) + '…' : name;
+}
+
+function buildMetroLineSvg(layout, positionInfo, { svgWidth = 280, endLabelWidth = 80 } = {}) {
   const { visIdx, visWps, numVisible: nv, collSegDists, collCumDist, fractions, progressFrac } = layout;
 
   // ── Layout constants ───────────────────────────────────────
-  // Two rows of labels, above and below the track
-  const SVG_W   = 280;
-  const PAD_H   = 28;   // horizontal padding so end-labels don't clip
-  const TRACK_W = SVG_W - PAD_H * 2;
-  const TRACK_Y = 52;   // y of the track line
+  const SVG_W   = svgWidth;
+  const PAD_H   = 14;
+  const PAD_R   = Math.max(PAD_H, Math.ceil((endLabelWidth + 12) / Math.SQRT2 + 2));
+  const TRACK_W = SVG_W - PAD_H - PAD_R;
+  const TRACK_Y = 80;
   const DOT_R   = 7;    // waypoint circle radius
   const SVG_H   = 106;  // total SVG height
   const DIST_LABEL_Y = TRACK_Y + DOT_R + 13; // y for inter-segment distance labels
@@ -1534,21 +1540,19 @@ function buildMetroLineSvg(layout, positionInfo) {
     }));
   }
 
-  // ── Inter-segment distance labels (proportional mode only) ──
+  // ── Inter-segment distance labels ──
   // Shows the combined distance of each collapsed segment.
-  if (metroMode === 'proportional') {
-    for (let vi = 0; vi < nv - 1; vi++) {
-      const x1 = PAD_H + TRACK_W * fractions[vi];
-      const x2 = PAD_H + TRACK_W * fractions[vi + 1];
-      const mx = (x1 + x2) / 2;
-      // Only draw if there's reasonable horizontal room
-      if (x2 - x1 > MIN_LABEL_WIDTH_PX) {
-        svg.appendChild(el('text', {
-          x: mx, y: DIST_LABEL_Y + 2,
-          'text-anchor': 'middle', 'font-size': 8,
-          fill: '#94a3b8', 'font-family': 'system-ui,sans-serif',
-        }, fmtDist(collSegDists[vi])));
-      }
+  for (let vi = 0; vi < nv - 1; vi++) {
+    const x1 = PAD_H + TRACK_W * fractions[vi];
+    const x2 = PAD_H + TRACK_W * fractions[vi + 1];
+    const mx = (x1 + x2) / 2;
+    // Only draw if there's reasonable horizontal room
+    if (x2 - x1 > MIN_LABEL_WIDTH_PX) {
+      svg.appendChild(el('text', {
+        x: mx, y: DIST_LABEL_Y + 2,
+        'text-anchor': 'middle', 'font-size': 8,
+        fill: '#94a3b8', 'font-family': 'system-ui,sans-serif',
+      }, fmtDist(collSegDists[vi])));
     }
   }
 
@@ -1565,21 +1569,19 @@ function buildMetroLineSvg(layout, positionInfo) {
       'stroke-width': 2.5,
     }));
 
-    // Label: even indices above, odd below (only if named)
+    // The bottom-left corner of each label touches the top of its dot.
     if (visWps[vi].name) {
-      const above  = vi % 2 === 0;
-      const labelY = above
-        ? TRACK_Y - DOT_R - 6
-        : TRACK_Y + DOT_R + 14;
-      const label  = visWps[vi].name;
+      const labelY = TRACK_Y - DOT_R;
+      const label  = metroLabel(visWps[vi].name);
 
       svg.appendChild(el('text', {
         x: cx, y: labelY,
-        'text-anchor': 'middle', 'font-size': 9.5,
+        transform: `rotate(-45 ${cx} ${labelY})`,
+        'text-anchor': 'start', 'dominant-baseline': 'text-after-edge', 'font-size': 9.5,
         fill: passed ? '#2563eb' : '#64748b',
         'font-weight': passed ? '600' : '400',
         'font-family': 'system-ui,sans-serif',
-      }, label.length > 10 ? label.slice(0, 9) + '…' : label));
+      }, label));
     }
   });
 
@@ -1631,7 +1633,19 @@ function renderMetroLine(trip, info, segData) {
   const layout = computeMetroLayout(metroMode, trip.waypoints, segData.segDists, info);
   if (!layout) { $container.empty(); return; }
 
-  $container.empty().append(buildMetroLineSvg(layout, info));
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  context.font = '600 9.5px system-ui, sans-serif';
+  const lastName = layout.visWps[layout.visWps.length - 1].name;
+  const endLabelWidth = lastName ? context.measureText(metroLabel(lastName)).width : 0;
+  const container = $container[0];
+  const width = container.clientWidth;
+  const height = container.clientHeight - 8;
+  const svgWidth = driveFullscreen && width > 0 && height > 0
+    ? Math.max(280, 106 * width / height)
+    : 280;
+
+  $container.empty().append(buildMetroLineSvg(layout, info, { svgWidth, endLabelWidth }));
 }
 
 // ═══════════════════════════════════════════
@@ -2122,6 +2136,14 @@ $(function () {
     if (driveFullscreen) exitDriveFullscreen();
     else enterDriveFullscreen();
   });
+  $(window).on('resize', () => {
+    if (driveFullscreen) requestAnimationFrame(refreshMetroLine);
+  });
+  new ResizeObserver(() => {
+    if (!driveFullscreen || !driveState) return;
+    const trip = trips.find(t => t.id === driveState.tripId);
+    renderMetroLine(trip, driveState.lastPositionInfo, driveState.segData);
+  }).observe(document.getElementById('metro-line-container'));
   $(document).on('fullscreenchange', () => {
     if (driveNativeFullscreen && !document.fullscreenElement) {
       driveNativeFullscreen = false;

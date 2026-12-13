@@ -498,7 +498,7 @@ body.drive-fullscreen #map-container {
 }
 body.drive-fullscreen #drive-panel {
   min-height: 0;
-  padding: 8px;
+  padding: 8px 2px;
 }
 body.drive-fullscreen #drive-status-section {
   flex: 1;

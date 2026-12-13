@@ -494,6 +494,54 @@ group('3a. SVG renderings – horizontal metro line (buildMetroLineSvg)', () => 
     assert.strictEqual(circles.length, 3, `Expected 3 waypoint circles, got ${circles.length}`);
   });
 
+  test('labels rotate upwards from the top of their corresponding dots', () => {
+    const svg = buildMetroLineSvg(layout, null);
+    const circles = svgEls(svg, 'circle');
+    const labels = svgEls(svg, 'text').filter(text =>
+      TRIP_LONDON_PARIS.waypoints.some(wp => wp.name === text.textContent));
+    assert.strictEqual(labels.length, circles.length);
+    labels.forEach((label, i) => {
+      const x = Number(circles[i].getAttribute('cx'));
+      const y = Number(circles[i].getAttribute('cy')) - Number(circles[i].getAttribute('r'));
+      assert.strictEqual(Number(label.getAttribute('x')), x);
+      assert.strictEqual(Number(label.getAttribute('y')), y);
+      assert.strictEqual(label.getAttribute('transform'), `rotate(-45 ${x} ${y})`);
+      assert.strictEqual(label.getAttribute('text-anchor'), 'start');
+      assert.strictEqual(label.getAttribute('dominant-baseline'), 'text-after-edge');
+    });
+    const trackY = Number(circles[0].getAttribute('cy'));
+    assert(trackY > 106 * 0.7, 'Track should leave most of the SVG height for labels');
+  });
+
+  test('track uses available width while reserving space for the last label', () => {
+    const svg = buildMetroLineSvg(layout, null, { svgWidth: 420, endLabelWidth: 30 });
+    const circles = svgEls(svg, 'circle');
+    const first = Number(circles[0].getAttribute('cx'));
+    const last = Number(circles[circles.length - 1].getAttribute('cx'));
+    assert.strictEqual(first, 14);
+    assert(last > 380, 'Track should extend close to the right edge');
+    assert(420 - last >= (30 + 12) / Math.SQRT2, 'Last label must fit');
+  });
+
+  test('long labels retain up to twelve characters or eleven plus an ellipsis', () => {
+    const wps = [
+      { name: '123456789012' },
+      { name: '1234567890123' },
+    ];
+    const svg = buildMetroLineSvg(computeMetroLayout('even', wps, [1000]), null);
+    const labels = svgEls(svg, 'text').filter(text => text.getAttribute('transform'));
+    assert.deepStrictEqual(labels.map(label => label.textContent), ['123456789012', '12345678901…']);
+  });
+
+  test('segment distances follow each spacing layout and collapse unnamed waypoints', () => {
+    const wps = [{ name: 'Start' }, { name: '' }, { name: 'Middle' }, { name: 'End' }];
+    for (const mode of ['proportional', 'even', 'smart']) {
+      const svg = buildMetroLineSvg(computeMetroLayout(mode, wps, [1000, 2000, 4000]), null);
+      const labels = svgEls(svg, 'text').filter(text => text.getAttribute('text-anchor') === 'middle');
+      assert.deepStrictEqual(labels.map(label => label.textContent), [fmtDist(3000), fmtDist(4000)], mode);
+    }
+  });
+
   test('waypoint dots are white (not passed) when no position info', () => {
     const svg     = buildMetroLineSvg(layout, null);
     const circles = svgEls(svg, 'circle');

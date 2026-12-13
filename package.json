@@ -1,6 +1,6 @@
 {
   "name": "trippy",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Route Progress Tracker",
   "scripts": {
     "test": "node test.js"
