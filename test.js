@@ -122,9 +122,9 @@ const {
   undoEdit,
   redoEdit,
   getEditTrip,
-} = require('./js/app.js');
+} = require('./dist/app.js');
 
-const app = require('./js/app.js');
+const app = require('./dist/app.js');
 
 // ═══════════════════════════════════════════
 // FIXTURE DATA
@@ -1217,8 +1217,10 @@ async function testAppInitialization() {
     console, URLSearchParams, setTimeout, clearTimeout,
   };
   try {
-    vm.runInNewContext(fs.readFileSync(require.resolve('./js/app.js'), 'utf8'), context);
+    vm.runInNewContext(fs.readFileSync(require.resolve('./dist/app.js'), 'utf8'), context);
     assert.strictEqual(typeof ready, 'function');
+    assert.strictEqual(context.Trippy.fmtDist(1000), '1.0\u202fkm');
+    assert.strictEqual(context.Trippy.deviceOnly, false);
     ready();
     assert(handlers.has('#btn-login:click'));
     assert(handlers.has('#btn-new-trip:click'));
@@ -1226,6 +1228,7 @@ async function testAppInitialization() {
     const startDevice = handlers.get('#btn-device-only:click');
     assert(startDevice);
     await startDevice();
+    assert.strictEqual(context.Trippy.deviceOnly, true);
     assert.strictEqual(storage.get('trippy_device_only'), '1');
     assert.strictEqual(elements.get('#current-user').state.text, 'This device only');
     assert(elements.get('body').state.classes.has('authenticated'));
