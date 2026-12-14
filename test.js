@@ -1044,6 +1044,88 @@ async function testStorage() {
   }
 }
 
+async function testDeviceStorage() {
+  const originalStorage = global.localStorage;
+  const originalFetch = global.fetch;
+  const originalConfirm = global.confirm;
+  const originalAlert = global.alert;
+  const originalError = console.error;
+  const values = new Map();
+  global.localStorage = {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  global.fetch = () => { throw new Error('Device mode must not call the server'); };
+  app.deviceOnly = true;
+  try {
+    const trip = { id: 'local', name: 'Local trip', waypoints: [] };
+    app.saveTrip(trip);
+    trip.name = 'Edited';
+    trip.waypoints.push({ lat: 1, lng: 2, name: 'Stop' });
+    app.saveTrip(trip);
+    const stored = await app.loadTrips();
+    assert.deepStrictEqual(stored, [trip]);
+    app.trips = stored;
+    assert.deepStrictEqual(await app.loadTrip('local'), trip);
+    await app.deleteTrip('local');
+    assert.deepStrictEqual(await app.loadTrips(), []);
+    console.log('  ✓ device-only edits, loading and deletion use local storage without server calls');
+    passed++;
+
+    values.set('trippy_trips', '{invalid');
+    await assert.rejects(app.loadTrips(), SyntaxError);
+    await assert.rejects(app.deleteTrip('local'), SyntaxError);
+    assert.strictEqual(values.get('trippy_trips'), '{invalid');
+    console.log('  ✓ invalid local data is reported without being overwritten');
+    passed++;
+
+    app.deviceOnly = false;
+    const localTrips = [
+      { id: 'existing', name: 'Local copy', waypoints: [] },
+      { id: 'second', name: 'Second', waypoints: [] },
+    ];
+    values.set('trippy_trips', JSON.stringify(localTrips));
+    app.trips = [{ id: 'existing', name: 'Account trip', waypoints: [] }];
+    global.confirm = () => false;
+    await app.importLocalTrips();
+    assert.deepStrictEqual(JSON.parse(values.get('trippy_trips')), localTrips);
+    assert.strictEqual(app.trips.length, 1);
+    console.log('  ✓ declining account import preserves local trips');
+    passed++;
+
+    let attempts = 0;
+    const saved = [];
+    global.confirm = () => true;
+    global.alert = () => {};
+    console.error = () => {};
+    global.fetch = async (url, options) => {
+      const trip = JSON.parse(options.body).trip;
+      if (++attempts === 2) return { ok: false, json: async () => ({ error: 'server unavailable' }) };
+      saved.push(trip);
+      return { ok: true, json: async () => ({ ok: true }) };
+    };
+    await app.importLocalTrips();
+    assert.notStrictEqual(saved[0].id, 'existing');
+    assert.strictEqual(app.trips[0].name, 'Account trip');
+    assert.deepStrictEqual(JSON.parse(values.get('trippy_trips')), [localTrips[1]]);
+    await app.importLocalTrips();
+    assert.deepStrictEqual(JSON.parse(values.get('trippy_trips')), []);
+    assert.strictEqual(saved[1].id, 'second');
+    console.log('  ✓ import preserves account collisions and retains failed trips for retry');
+    passed++;
+  } catch (e) {
+    failed++;
+    console.error('  ✗ device-only storage:', e);
+  } finally {
+    app.deviceOnly = false;
+    global.localStorage = originalStorage;
+    global.fetch = originalFetch;
+    global.confirm = originalConfirm;
+    global.alert = originalAlert;
+    console.error = originalError;
+  }
+}
+
 async function testAppVersion() {
   const originalFetch = global.fetch;
   const originalDollar = global.$;
@@ -1091,6 +1173,8 @@ async function testAppVersion() {
 
 console.log('\n6. Trip storage');
 testStorage().then(() => {
+  return testDeviceStorage();
+}).then(() => {
   console.log('\n7. App version');
   return testAppVersion();
 }).then(() => {
