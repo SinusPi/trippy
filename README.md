@@ -3,7 +3,7 @@ Define a map route and watch your progress along it.
 
 ## Build
 
-Install development dependencies with `npm install` (Node.js 20.9 or later),
+Install development dependencies with `npm install --include=dev` (Node.js 20.9 or later),
 then run `npm run build`. The generated browser bundle is `dist/app.js`; build
 it after deploying the source before serving the app. Run `npm test` to build
 and execute the regression tests.
