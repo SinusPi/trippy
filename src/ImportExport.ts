@@ -173,7 +173,9 @@ export const ImportExport = (() => {
    */
   function makeURLsafe(base64EncodedTrip) {
     // got base64, now make it URL-safe by replacing + with -, / with _, and removing padding = chars
-    return base64EncodedTrip.replace(/\+/g, '-').replace(/\//g, '_').replace(/ /g,"+").replace(/=+$/, '');
+    let end = base64EncodedTrip.length;
+    while (end > 0 && base64EncodedTrip[end - 1] === '=') end--;
+    return base64EncodedTrip.slice(0, end).replace(/\+/g, '-').replace(/\//g, '_').replace(/ /g,"+");
   }
 
   /**
