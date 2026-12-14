@@ -1171,12 +1171,86 @@ async function testAppVersion() {
   }
 }
 
+async function testAppInitialization() {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const handlers = new Map();
+  const elements = new Map();
+  const storage = new Map();
+  let ready;
+  const container = { addEventListener() {}, classList: { toggle() {} } };
+  const body = { appendChild() {}, classList: { toggle() {} } };
+  const document = { cookie: '', body, getElementById: () => container };
+  const window = {
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    location: { search: '' },
+  };
+  function $(selector) {
+    if (typeof selector === 'function') { ready = selector; return; }
+    if (!elements.has(selector)) {
+      const state = { value: '', text: '', classes: new Set() };
+      const chain = {
+        on(event, handler) { handlers.set(`${String(selector)}:${event}`, handler); return this; },
+        text(value) { if (value === undefined) return state.text; state.text = value; return this; },
+        val(value) { if (value === undefined) return state.value; state.value = value; return this; },
+        addClass(value) { state.classes.add(value); return this; },
+        removeClass(value) { state.classes.delete(value); return this; },
+        prop() { return this; },
+        empty() { return this; },
+        append() { return this; },
+      };
+      elements.set(selector, { state, chain });
+    }
+    return elements.get(selector).chain;
+  }
+  $.fn = {};
+  const map = { setView() { return this; }, on() {}, invalidateSize() {} };
+  const localStorage = {
+    getItem: key => storage.has(key) ? storage.get(key) : null,
+    setItem: (key, value) => storage.set(key, value),
+  };
+  const context = {
+    $, document, window, localStorage,
+    L: { map: () => map, tileLayer: () => ({ addTo() {} }) },
+    ResizeObserver: class { observe() {} },
+    fetch: async () => ({ ok: true, json: async () => ({ version: 'test' }) }),
+    console, URLSearchParams, setTimeout, clearTimeout,
+  };
+  try {
+    vm.runInNewContext(fs.readFileSync(require.resolve('./js/app.js'), 'utf8'), context);
+    assert.strictEqual(typeof ready, 'function');
+    ready();
+    assert(handlers.has('#btn-login:click'));
+    assert(handlers.has('#btn-new-trip:click'));
+    assert(handlers.has('#btn-drive-fullscreen:click'));
+    const startDevice = handlers.get('#btn-device-only:click');
+    assert(startDevice);
+    await startDevice();
+    assert.strictEqual(storage.get('trippy_device_only'), '1');
+    assert.strictEqual(elements.get('#current-user').state.text, 'This device only');
+    assert(elements.get('body').state.classes.has('authenticated'));
+    handlers.get('#btn-new-trip:click')();
+    const saved = JSON.parse(storage.get('trippy_trips'));
+    assert.strictEqual(saved.length, 1);
+    assert.strictEqual(saved[0].name, 'New Trip');
+    assert.deepStrictEqual(saved[0].waypoints, []);
+    console.log('  ✓ initializes event wiring and starts the device-only session');
+    passed++;
+  } catch (e) {
+    failed++;
+    console.error('  ✗ app initialization:', e);
+  }
+}
+
 console.log('\n6. Trip storage');
 testStorage().then(() => {
   return testDeviceStorage();
 }).then(() => {
   console.log('\n7. App version');
   return testAppVersion();
+}).then(() => {
+  console.log('\n8. App initialization');
+  return testAppInitialization();
 }).then(() => {
   console.log(`\n${'─'.repeat(44)}`);
   console.log(`Results: ${passed} passed, ${failed} failed`);
