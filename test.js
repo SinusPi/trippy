@@ -494,6 +494,86 @@ group('3a. SVG renderings – horizontal metro line (buildMetroLineSvg)', () => 
     assert.strictEqual(circles.length, 3, `Expected 3 waypoint circles, got ${circles.length}`);
   });
 
+  test('labels rotate upwards from the top of their corresponding dots', () => {
+    const svg = buildMetroLineSvg(layout, null);
+    const circles = svgEls(svg, 'circle');
+    const labels = svgEls(svg, 'text').filter(text =>
+      TRIP_LONDON_PARIS.waypoints.some(wp => wp.name === text.textContent));
+    assert.strictEqual(labels.length, circles.length);
+    labels.forEach((label, i) => {
+      const x = Number(circles[i].getAttribute('cx'));
+      const y = Number(circles[i].getAttribute('cy')) - Number(circles[i].getAttribute('r'));
+      assert.strictEqual(Number(label.getAttribute('x')), x);
+      assert.strictEqual(Number(label.getAttribute('y')), y);
+      assert.strictEqual(label.getAttribute('transform'), `rotate(-45 ${x} ${y})`);
+      assert.strictEqual(label.getAttribute('text-anchor'), 'start');
+      assert.strictEqual(label.getAttribute('dominant-baseline'), 'text-after-edge');
+    });
+    const trackY = Number(circles[0].getAttribute('cy'));
+    assert(trackY > 106 * 0.7, 'Track should leave most of the SVG height for labels');
+  });
+
+  test('track uses available width while reserving space for the last label', () => {
+    const svg = buildMetroLineSvg(layout, null, { svgWidth: 420, endLabelWidth: 30 });
+    const circles = svgEls(svg, 'circle');
+    const first = Number(circles[0].getAttribute('cx'));
+    const last = Number(circles[circles.length - 1].getAttribute('cx'));
+    assert.strictEqual(first, 14);
+    assert(last > 380, 'Track should extend close to the right edge');
+    assert(420 - last >= (30 + 12) / Math.SQRT2, 'Last label must fit');
+  });
+
+  test('long labels retain up to twelve characters or eleven plus an ellipsis', () => {
+    const wps = [
+      { name: '123456789012' },
+      { name: '1234567890123' },
+    ];
+    const svg = buildMetroLineSvg(computeMetroLayout('even', wps, [1000]), null);
+    const labels = svgEls(svg, 'text').filter(text => text.getAttribute('transform'));
+    assert.deepStrictEqual(labels.map(label => label.textContent), ['123456789012', '12345678901…']);
+  });
+
+  test('segment distances follow each spacing layout and collapse unnamed waypoints', () => {
+    const wps = [{ name: 'Start' }, { name: '' }, { name: 'Middle' }, { name: 'End' }];
+    for (const mode of ['proportional', 'even', 'smart']) {
+      const svg = buildMetroLineSvg(computeMetroLayout(mode, wps, [1000, 2000, 4000]), null);
+      const labels = svgEls(svg, 'text').filter(text => text.getAttribute('text-anchor') === 'middle');
+      assert.deepStrictEqual(labels.map(label => label.textContent), [fmtDist(3000), fmtDist(4000)], mode);
+    }
+  });
+
+  test('horizontal zoom spreads nodes and reveals distances without enlarging text', () => {
+    const wps = [{ name: 'Start' }, { name: 'Nearby' }, { name: 'End' }];
+    const tripLayout = computeMetroLayout('proportional', wps, [50, 950]);
+    const normal = buildMetroLineSvg(tripLayout, null);
+    const zoomed = buildMetroLineSvg(tripLayout, null, { zoom: 5, pan: 1 });
+    const normalDots = svgEls(normal, 'circle');
+    const zoomedDots = svgEls(zoomed, 'circle');
+    assertClose(Number(zoomedDots[0].getAttribute('r')) / Number(normalDots[0].getAttribute('r')), 1.5, 1e-9);
+    assertClose(
+      (Number(zoomedDots[1].getAttribute('cx')) - Number(zoomedDots[0].getAttribute('cx'))) /
+      (Number(normalDots[1].getAttribute('cx')) - Number(normalDots[0].getAttribute('cx'))),
+      5, 1e-9,
+    );
+    const distanceLabels = svg => svgEls(svg, 'text').filter(text => text.getAttribute('text-anchor') === 'middle');
+    assert.strictEqual(distanceLabels(normal).length, 1);
+    assert.strictEqual(distanceLabels(zoomed).length, 2);
+    const nodeLabels = svg => svgEls(svg, 'text').filter(text => text.getAttribute('transform'));
+    assert.strictEqual(nodeLabels(zoomed)[0].getAttribute('font-size'), nodeLabels(normal)[0].getAttribute('font-size'));
+    assert.strictEqual(distanceLabels(zoomed)[0].getAttribute('font-size'), distanceLabels(normal)[0].getAttribute('font-size'));
+    zoomedDots.forEach((dot, i) => {
+      assert.strictEqual(nodeLabels(zoomed)[i].getAttribute('x'), dot.getAttribute('cx'));
+    });
+    assert.strictEqual(Number(nodeLabels(zoomed)[0].getAttribute('y')),
+      Number(zoomedDots[0].getAttribute('cy')) - Number(zoomedDots[0].getAttribute('r')));
+    const zoomedStart = buildMetroLineSvg(tripLayout, null, { zoom: 5, pan: 0 });
+    const zoomedEnd = buildMetroLineSvg(tripLayout, null, { zoom: 5, pan: 4 });
+    assertClose(Number(svgEls(zoomedStart, 'circle')[0].getAttribute('cx')),
+      Number(normalDots[0].getAttribute('cx')), 1e-9);
+    assertClose(Number(svgEls(zoomedEnd, 'circle')[2].getAttribute('cx')),
+      Number(normalDots[2].getAttribute('cx')), 1e-9);
+  });
+
   test('waypoint dots are white (not passed) when no position info', () => {
     const svg     = buildMetroLineSvg(layout, null);
     const circles = svgEls(svg, 'circle');
@@ -964,6 +1044,88 @@ async function testStorage() {
   }
 }
 
+async function testDeviceStorage() {
+  const originalStorage = global.localStorage;
+  const originalFetch = global.fetch;
+  const originalConfirm = global.confirm;
+  const originalAlert = global.alert;
+  const originalError = console.error;
+  const values = new Map();
+  global.localStorage = {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  global.fetch = () => { throw new Error('Device mode must not call the server'); };
+  app.deviceOnly = true;
+  try {
+    const trip = { id: 'local', name: 'Local trip', waypoints: [] };
+    app.saveTrip(trip);
+    trip.name = 'Edited';
+    trip.waypoints.push({ lat: 1, lng: 2, name: 'Stop' });
+    app.saveTrip(trip);
+    const stored = await app.loadTrips();
+    assert.deepStrictEqual(stored, [trip]);
+    app.trips = stored;
+    assert.deepStrictEqual(await app.loadTrip('local'), trip);
+    await app.deleteTrip('local');
+    assert.deepStrictEqual(await app.loadTrips(), []);
+    console.log('  ✓ device-only edits, loading and deletion use local storage without server calls');
+    passed++;
+
+    values.set('trippy_trips', '{invalid');
+    await assert.rejects(app.loadTrips(), SyntaxError);
+    await assert.rejects(app.deleteTrip('local'), SyntaxError);
+    assert.strictEqual(values.get('trippy_trips'), '{invalid');
+    console.log('  ✓ invalid local data is reported without being overwritten');
+    passed++;
+
+    app.deviceOnly = false;
+    const localTrips = [
+      { id: 'existing', name: 'Local copy', waypoints: [] },
+      { id: 'second', name: 'Second', waypoints: [] },
+    ];
+    values.set('trippy_trips', JSON.stringify(localTrips));
+    app.trips = [{ id: 'existing', name: 'Account trip', waypoints: [] }];
+    global.confirm = () => false;
+    await app.importLocalTrips();
+    assert.deepStrictEqual(JSON.parse(values.get('trippy_trips')), localTrips);
+    assert.strictEqual(app.trips.length, 1);
+    console.log('  ✓ declining account import preserves local trips');
+    passed++;
+
+    let attempts = 0;
+    const saved = [];
+    global.confirm = () => true;
+    global.alert = () => {};
+    console.error = () => {};
+    global.fetch = async (url, options) => {
+      const trip = JSON.parse(options.body).trip;
+      if (++attempts === 2) return { ok: false, json: async () => ({ error: 'server unavailable' }) };
+      saved.push(trip);
+      return { ok: true, json: async () => ({ ok: true }) };
+    };
+    await app.importLocalTrips();
+    assert.notStrictEqual(saved[0].id, 'existing');
+    assert.strictEqual(app.trips[0].name, 'Account trip');
+    assert.deepStrictEqual(JSON.parse(values.get('trippy_trips')), [localTrips[1]]);
+    await app.importLocalTrips();
+    assert.deepStrictEqual(JSON.parse(values.get('trippy_trips')), []);
+    assert.strictEqual(saved[1].id, 'second');
+    console.log('  ✓ import preserves account collisions and retains failed trips for retry');
+    passed++;
+  } catch (e) {
+    failed++;
+    console.error('  ✗ device-only storage:', e);
+  } finally {
+    app.deviceOnly = false;
+    global.localStorage = originalStorage;
+    global.fetch = originalFetch;
+    global.confirm = originalConfirm;
+    global.alert = originalAlert;
+    console.error = originalError;
+  }
+}
+
 async function testAppVersion() {
   const originalFetch = global.fetch;
   const originalDollar = global.$;
@@ -1009,10 +1171,86 @@ async function testAppVersion() {
   }
 }
 
+async function testAppInitialization() {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const handlers = new Map();
+  const elements = new Map();
+  const storage = new Map();
+  let ready;
+  const container = { addEventListener() {}, classList: { toggle() {} } };
+  const body = { appendChild() {}, classList: { toggle() {} } };
+  const document = { cookie: '', body, getElementById: () => container };
+  const window = {
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    location: { search: '' },
+  };
+  function $(selector) {
+    if (typeof selector === 'function') { ready = selector; return; }
+    if (!elements.has(selector)) {
+      const state = { value: '', text: '', classes: new Set() };
+      const chain = {
+        on(event, handler) { handlers.set(`${String(selector)}:${event}`, handler); return this; },
+        text(value) { if (value === undefined) return state.text; state.text = value; return this; },
+        val(value) { if (value === undefined) return state.value; state.value = value; return this; },
+        addClass(value) { state.classes.add(value); return this; },
+        removeClass(value) { state.classes.delete(value); return this; },
+        prop() { return this; },
+        empty() { return this; },
+        append() { return this; },
+      };
+      elements.set(selector, { state, chain });
+    }
+    return elements.get(selector).chain;
+  }
+  $.fn = {};
+  const map = { setView() { return this; }, on() {}, invalidateSize() {} };
+  const localStorage = {
+    getItem: key => storage.has(key) ? storage.get(key) : null,
+    setItem: (key, value) => storage.set(key, value),
+  };
+  const context = {
+    $, document, window, localStorage,
+    L: { map: () => map, tileLayer: () => ({ addTo() {} }) },
+    ResizeObserver: class { observe() {} },
+    fetch: async () => ({ ok: true, json: async () => ({ version: 'test' }) }),
+    console, URLSearchParams, setTimeout, clearTimeout,
+  };
+  try {
+    vm.runInNewContext(fs.readFileSync(require.resolve('./js/app.js'), 'utf8'), context);
+    assert.strictEqual(typeof ready, 'function');
+    ready();
+    assert(handlers.has('#btn-login:click'));
+    assert(handlers.has('#btn-new-trip:click'));
+    assert(handlers.has('#btn-drive-fullscreen:click'));
+    const startDevice = handlers.get('#btn-device-only:click');
+    assert(startDevice);
+    await startDevice();
+    assert.strictEqual(storage.get('trippy_device_only'), '1');
+    assert.strictEqual(elements.get('#current-user').state.text, 'This device only');
+    assert(elements.get('body').state.classes.has('authenticated'));
+    handlers.get('#btn-new-trip:click')();
+    const saved = JSON.parse(storage.get('trippy_trips'));
+    assert.strictEqual(saved.length, 1);
+    assert.strictEqual(saved[0].name, 'New Trip');
+    assert.deepStrictEqual(saved[0].waypoints, []);
+    console.log('  ✓ initializes event wiring and starts the device-only session');
+    passed++;
+  } catch (e) {
+    failed++;
+    console.error('  ✗ app initialization:', e);
+  }
+}
+
 console.log('\n6. Trip storage');
 testStorage().then(() => {
+  return testDeviceStorage();
+}).then(() => {
   console.log('\n7. App version');
   return testAppVersion();
+}).then(() => {
+  console.log('\n8. App initialization');
+  return testAppInitialization();
 }).then(() => {
   console.log(`\n${'─'.repeat(44)}`);
   console.log(`Results: ${passed} passed, ${failed} failed`);
