@@ -2122,8 +2122,8 @@ const ImportFlow = (() => {
     $('#import-modal').data('pendingImport', { data, existing, renamedTo });
 
     if (existing) {
-      $('#import-modal-desc').html(
-        `A trip named "${data.name}" (${n} waypoint${n !== 1 ? 's' : ''}) already exists in your list.<br>The imported trip has the same name and ${n} waypoint${n !== 1 ? 's' : ''}.`
+      $('#import-modal-desc').text(
+        `A trip named "${data.name}" (${n} waypoint${n !== 1 ? 's' : ''}) already exists in your list. The imported trip has the same name and ${n} waypoint${n !== 1 ? 's' : ''}.`
       );
       $('#import-modal-add').hide();
       $('#import-modal-overwrite').show().text(`Overwrite "${existing.name}"`);
