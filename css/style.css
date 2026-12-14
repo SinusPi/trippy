@@ -25,6 +25,10 @@ body {
   overflow: hidden;
 }
 
+body:not(.authenticated) > :not(#login-modal):not(script) {
+  display: none !important;
+}
+
 /* ===== SIDEBAR ===== */
 #sidebar {
   width: var(--sidebar-w);

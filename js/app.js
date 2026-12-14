@@ -2310,6 +2310,7 @@ $(function () {
   }
 
   async function startSession(user) {
+    $('body').addClass('authenticated');
     $('#login-modal').addClass('hidden');
     $('#current-user').text(user);
     $('#user-bar').removeClass('hidden');
