@@ -1,12 +1,19 @@
 {
   "name": "trippy",
-  "version": "1.0.1",
+  "version": "1.0.6",
   "description": "Route Progress Tracker",
   "scripts": {
-    "test": "node test.js"
+    "build": "webpack",
+    "test": "npm run build && node test.js"
   },
   "devDependencies": {
     "@turf/turf": "^6.5.0",
-    "@xmldom/xmldom": "^0.9.10"
+    "@types/jquery": "^3.5.34",
+    "@types/leaflet": "^1.9.23",
+    "@xmldom/xmldom": "^0.9.10",
+    "ts-loader": "^9.6.2",
+    "typescript": "^5.9.3",
+    "webpack": "^5.113.0",
+    "webpack-cli": "^7.3.3"
   }
 }

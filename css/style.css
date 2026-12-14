@@ -25,6 +25,10 @@ body {
   overflow: hidden;
 }
 
+body:not(.authenticated) > :not(#login-modal):not(script) {
+  display: none !important;
+}
+
 /* ===== SIDEBAR ===== */
 #sidebar {
   width: var(--sidebar-w);
@@ -406,7 +410,11 @@ textarea { resize: vertical; }
   align-items: center;
   justify-content: center;
   padding: 4px 0;
+  touch-action: none;
+  user-select: none;
 }
+#metro-line-container.metro-zoomed { cursor: grab; }
+#metro-line-container.metro-zoomed:active { cursor: grabbing; }
 #metro-line-container svg {
   display: block;
   width: 100%;
@@ -498,7 +506,7 @@ body.drive-fullscreen #map-container {
 }
 body.drive-fullscreen #drive-panel {
   min-height: 0;
-  padding: 8px;
+  padding: 8px 2px;
 }
 body.drive-fullscreen #drive-status-section {
   flex: 1;
