@@ -157,6 +157,24 @@ const tripRequests = new Map();
 const tripLoads = new Map();
 
 const TOKEN_COOKIE = 'trippy_token';
+const LOCAL_TRIPS_KEY = 'trippy_trips';
+const LOCAL_MODE_KEY = 'trippy_device_only';
+let deviceOnly = false;
+
+function readLocalTrips() {
+  const value = localStorage.getItem(LOCAL_TRIPS_KEY);
+  if (value === null) return [];
+  const localTrips = JSON.parse(value);
+  if (!Array.isArray(localTrips) || localTrips.some(t =>
+    !t || typeof t.id !== 'string' || typeof t.name !== 'string' || !Array.isArray(t.waypoints))) {
+    throw new Error('Invalid local trip data');
+  }
+  return localTrips;
+}
+
+function writeLocalTrips(localTrips) {
+  localStorage.setItem(LOCAL_TRIPS_KEY, JSON.stringify(localTrips));
+}
 
 function getToken() {
   const m = document.cookie.match(new RegExp('(?:^|; )' + TOKEN_COOKIE + '=([^;]*)'));
@@ -186,6 +204,7 @@ function apiCall(action, payload) {
 }
 
 async function loadTrips() {
+  if (deviceOnly) return readLocalTrips();
   const res = await apiCall('trip-list');
   if (!Array.isArray(res.trips)) throw new Error('Invalid trip list');
   return res.trips;
@@ -225,6 +244,18 @@ function reportStorageError(action, error) {
 }
 
 function saveTrip(trip) {
+  if (deviceOnly) {
+    try {
+      const localTrips = readLocalTrips();
+      const index = localTrips.findIndex(t => t.id === trip.id);
+      if (index < 0) localTrips.push(trip);
+      else localTrips[index] = trip;
+      writeLocalTrips(localTrips);
+    } catch (e) {
+      reportStorageError('Saving trip failed', e);
+    }
+    return;
+  }
   const pending = saveTimers.get(trip.id);
   if (pending) clearTimeout(pending.timer);
   const timer = setTimeout(() => {
@@ -243,10 +274,39 @@ function flushTripSave(id) {
 }
 
 function deleteTrip(id) {
+  if (deviceOnly) {
+    try {
+      writeLocalTrips(readLocalTrips().filter(trip => trip.id !== id));
+      return Promise.resolve();
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
   const pending = saveTimers.get(id);
   if (pending) clearTimeout(pending.timer);
   saveTimers.delete(id);
   return queueTripRequest(id, 'delete-trip', { id });
+}
+
+async function importLocalTrips() {
+  try {
+    let localTrips = readLocalTrips();
+    if (!localTrips.length || !confirm(`Import ${localTrips.length} trip(s) saved on this device into your account? Imported trips will be removed from this device's local storage.`)) return;
+    const known = new Set(trips.map(t => t.id));
+    while (localTrips.length) {
+      const original = localTrips[0];
+      let id = original.id;
+      while (known.has(id)) id = uid();
+      const trip = { ...original, id };
+      await queueTripRequest(id, 'trip', { trip });
+      known.add(id);
+      trips.push(trip);
+      localTrips = localTrips.slice(1);
+      writeLocalTrips(localTrips);
+    }
+  } catch (e) {
+    reportStorageError('Importing local trips failed', e);
+  }
 }
 
 // ═══════════════════════════════════════════
@@ -2141,12 +2201,17 @@ $(function () {
   });
 
   // ── Edit — delete ─────────────────────────────────────────
-  $('#btn-delete-trip').on('click', () => {
+  $('#btn-delete-trip').on('click', async () => {
     if (!editTripId) return;
     if (!confirm('Delete this trip and all its waypoints?')) return;
     const id = editTripId;
     ++selectionVersion;
-    deleteTrip(id).catch(e => reportStorageError('Deleting trip failed', e));
+    try {
+      await deleteTrip(id);
+    } catch (e) {
+      reportStorageError('Deleting trip failed', e);
+      return;
+    }
     trips = trips.filter(t => t.id !== id);
     closeTripEdit();
     // Clear selector since the trip is now gone
@@ -2294,22 +2359,9 @@ $(function () {
   // ── Initialise ────────────────────────────────────────────
   // ── Login ─────────────────────────────────────────────────
   // The auth token from the login action is remembered in a cookie; logout just deletes it.
-  /** One-time migration of trips from the old localStorage storage to the server. */
-  async function importLegacyTrips() {
-    let legacy;
-    try { legacy = JSON.parse(localStorage.getItem('trippy_trips') || '[]'); }
-    catch (e) { return; }
-    if (!Array.isArray(legacy) || !legacy.length) return;
-    const known = new Set(trips.map(t => t.id));
-    const added = legacy.filter(t => t && t.id && !known.has(t.id));
-    try {
-      for (const trip of added) await queueTripRequest(trip.id, 'trip', { trip });
-      trips = trips.concat(added);
-      localStorage.removeItem('trippy_trips');
-    } catch (e) { reportStorageError('Legacy import failed', e); }
-  }
-
   async function startSession(user) {
+    deviceOnly = false;
+    $('body').addClass('authenticated');
     $('#login-modal').addClass('hidden');
     $('#current-user').text(user);
     $('#user-bar').removeClass('hidden');
@@ -2318,9 +2370,28 @@ $(function () {
       reportStorageError('Loading trips failed', e);
       return;
     }
-    await importLegacyTrips();
+    await importLocalTrips();
     populateTripSelector();
     importTripFromUrl();
+  }
+
+  async function startDeviceSession() {
+    try {
+      const localTrips = readLocalTrips();
+      localStorage.setItem(LOCAL_MODE_KEY, '1');
+      deviceOnly = true;
+      trips = localTrips;
+      $('body').addClass('authenticated');
+      $('#login-modal').addClass('hidden');
+      $('#current-user').text('This device only');
+      $('#btn-logout').text('log in');
+      $('#btn-device-only').text('Back to device-only mode');
+      $('#user-bar').removeClass('hidden');
+      populateTripSelector();
+      importTripFromUrl();
+    } catch (e) {
+      $('#login-error').text('Cannot use device storage: ' + e.message);
+    }
   }
 
   async function doLogin() {
@@ -2328,16 +2399,27 @@ $(function () {
     if (!name) return;
     try {
       const res = await apiCall('login', { username: name });
+      if (deviceOnly) localStorage.removeItem(LOCAL_MODE_KEY);
       setToken(res.token);
-      await startSession(res.user);
+      if (deviceOnly) location.reload();
+      else await startSession(res.user);
     } catch (e) {
       $('#login-error').text(e.message);
     }
   }
 
   $('#btn-login').on('click', doLogin);
+  $('#btn-device-only').on('click', () => {
+    if (deviceOnly) $('#login-modal').addClass('hidden');
+    else startDeviceSession();
+  });
   $('#login-username').on('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('#btn-logout').on('click', async function () {
+    if (deviceOnly) {
+      $('#login-error').text('');
+      $('#login-modal').removeClass('hidden');
+      return;
+    }
     try {
       await Promise.all([...saveTimers.keys()].map(flushTripSave));
       await Promise.all([...tripRequests.values()]);
@@ -2354,7 +2436,12 @@ $(function () {
       $('#login-modal').removeClass('hidden');
     });
   } else {
-    $('#login-modal').removeClass('hidden');
+    try {
+      if (localStorage.getItem(LOCAL_MODE_KEY) === '1') startDeviceSession();
+      else $('#login-modal').removeClass('hidden');
+    } catch (e) {
+      $('#login-error').text('Cannot access device storage: ' + e.message);
+    }
   }
 });
 
@@ -2383,6 +2470,9 @@ if (typeof module !== 'undefined') {
     saveTrip,
     flushTripSave,
     deleteTrip,
+    importLocalTrips,
+    get deviceOnly()        { return deviceOnly; },
+    set deviceOnly(v)       { deviceOnly = v; },
     snapshotEditTrip,
     undoEdit,
     redoEdit,

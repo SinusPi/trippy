@@ -202,7 +202,7 @@
 </div>
 
 <!-- ===== LOGIN MODAL ===== -->
-<div id="login-modal" class="modal hidden">
+<div id="login-modal" class="modal">
   <div class="modal-box">
     <h3>Log in</h3>
     <input id="login-username" type="text" maxlength="64" placeholder="Username" autocomplete="username">
@@ -210,6 +210,8 @@
     <div class="modal-actions">
       <button id="btn-login" class="action-btn">Log in</button>
     </div>
+    <p class="hint">Or use this device only: trips are saved in this browser and won't sync to other devices. Clearing browser data will erase them.</p>
+    <button id="btn-device-only" class="action-btn secondary">Use this device only</button>
   </div>
 </div>
 
