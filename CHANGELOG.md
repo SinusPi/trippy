@@ -1,0 +1,43 @@
+# Changelog
+
+Newest first. Every version bump in `package.json` must add an entry here.
+
+## 1.0.9
+- Share links unified on `#trip=VALUE`: a stored trip's id, or a self-contained encoded trip. Legacy `?trip=` links still work.
+- Device-only users share a self-contained link/QR that works on any device.
+
+## 1.0.8
+- In-app sharing: opening `#trip=ID` copies that trip into the current user's trips (account or device-only).
+- QR code and share link now point to that link; full text export is kept under "Copy text".
+- New public `shared-trip` API action to read a trip by id.
+
+## 1.0.7
+- App description and feature list in the README.
+
+## 1.0.6
+- Modular TypeScript rewrite built with webpack (`src/` → `dist/app.js`).
+- Imported trip names are rendered safely.
+
+## 1.0.5
+- Only the login panel is shown before authentication.
+- Device-only mode: trips can be stored in the browser without an account.
+
+## 1.0.4
+- Horizontal metro zoom and panning.
+
+## 1.0.3
+- Horizontal metro line resizes with its container and shows distances in all spacing modes.
+
+## 1.0.2
+- Improved horizontal metro layout with smaller landscape margins.
+
+## 1.0.1
+- App version label in the UI and agent session workflow.
+
+## 1.0.0
+- Initial app: Edit and Drive modes on an OSM map, metro-line progress display (horizontal and vertical; proportional, even and smart spacing), GPS test mode, speed and ETA.
+- Waypoint editing: names and descriptions, split segments, duplicate and reverse trips, undo/redo.
+- Trip import/export via shareable URLs, compact encodings (v2, v3) and QR codes.
+- Passwordless login with MySQL trip storage through a PHP API, cookie-remembered sessions and legacy local trip import.
+- Fullscreen drive view and mobile drive layout.
+- Node.js regression test suite.
