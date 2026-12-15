@@ -2,6 +2,9 @@
 
 Newest first. Every version bump in `package.json` must add an entry here.
 
+## 1.0.12
+- Startup now shows a blank splash until the app loads, then either the login panel or a "Logging in…" dialog (auto-login, manual login, device-only). The main controls appear only once login completes; a failed login returns to the login panel.
+
 ## 1.0.11
 - Alert when the next named waypoint is about a minute away while driving and getting closer: none, visual, audible or both (setting "Approaching waypoint alert").
 - Fixed startup crash from a Settings/Storage import cycle.

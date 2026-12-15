@@ -76,8 +76,14 @@ body {
   overflow: hidden;
 }
 
-body:not(.authenticated) > :not(#login-modal):not(script) {
+body:not(.authenticated) > :not(#splash):not(#login-modal):not(#loading-modal):not(script) {
   display: none !important;
+}
+
+#splash {
+  position: fixed; inset: 0; z-index: 9998;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  background: var(--bg);
 }
 
 /* ===== SIDEBAR ===== */
