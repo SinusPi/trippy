@@ -8,7 +8,8 @@ export interface SettingsData {
 export const Settings = (() => {
   const DEFAULTS: SettingsData = { theme: 'auto', notifyMode: 'none' };
 
-  let current: SettingsData = { ...DEFAULTS, ...Storage.readCachedSettings() };
+  // Filled in initialize(): Storage is not yet evaluated when this module loads (import cycle).
+  let current: SettingsData = { ...DEFAULTS };
 
   function applyTheme() {
     if (current.theme === 'light' || current.theme === 'dark') {
@@ -42,6 +43,7 @@ export const Settings = (() => {
   }
 
   function initialize() {
+    current = { ...DEFAULTS, ...Storage.readCachedSettings() };
     applyTheme();
     syncDialog();
     $('#btn-settings').on('click', () => $('#settings-modal').removeClass('hidden'));

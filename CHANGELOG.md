@@ -2,9 +2,12 @@
 
 Newest first. Every version bump in `package.json` must add an entry here.
 
+## 1.0.11
+- Alert when the next named waypoint is about a minute away while driving and getting closer: none, visual, audible or both (setting "Approaching waypoint alert").
+- Fixed startup crash from a Settings/Storage import cycle.
+
 ## 1.0.10
 - Settings dialog (☰ button) with a color scheme option: day, night or device default. Stored on the server, or on the device in device-only mode.
-- WIP, unfinished: alert when approaching the next named waypoint (visual and/or audible). The settings control and the Drive.ts wiring are not finished yet.
 - Test suite exits non-zero on failure again (mock fixes).
 
 ## 1.0.9

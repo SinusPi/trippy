@@ -1181,7 +1181,7 @@ async function testAppInitialization() {
   const container = { addEventListener() {}, classList: { toggle() {} } };
   const body = { appendChild() {}, classList: { toggle() {} } };
   const documentElement = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
-  const document = { cookie: '', body, documentElement, getElementById: () => container };
+  const document = { cookie: '', body, documentElement, getElementById: () => container, addEventListener() {} };
   const window = {
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     location: { search: '', hash: '', pathname: '/' },
