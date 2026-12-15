@@ -38,6 +38,11 @@ try {
         PRIMARY KEY (user_id, trip_id),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) DEFAULT CHARSET=utf8mb4');
+    $db->exec('CREATE TABLE IF NOT EXISTS settings (
+        user_id INT NOT NULL PRIMARY KEY,
+        data TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) DEFAULT CHARSET=utf8mb4');
 } catch (Exception $e) {
     out(['error' => 'database unavailable'], 500);
 }
@@ -91,6 +96,21 @@ if (!$auth) out(['error' => 'not logged in'], 401);
 switch ($action) {
     case 'me':
         out(['user' => $userName]);
+
+    case 'settings':
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $settings = $body['settings'] ?? null;
+            if (!is_array($settings)) out(['error' => 'invalid settings'], 400);
+            $json = json_encode($settings, JSON_FORCE_OBJECT);
+            if (strlen($json) > 4096) out(['error' => 'settings too large'], 400);
+            $db->prepare('INSERT INTO settings (user_id, data) VALUES (?, ?)
+                ON DUPLICATE KEY UPDATE data = VALUES(data)')->execute([$uid, $json]);
+            out(['ok' => true]);
+        }
+        $st = $db->prepare('SELECT data FROM settings WHERE user_id = ?');
+        $st->execute([$uid]);
+        $data = $st->fetchColumn();
+        out(['settings' => $data === false ? new stdClass : json_decode($data, true)]);
 
     case 'trip-list':
         $st = $db->prepare("SELECT trip_id AS id,

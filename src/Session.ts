@@ -1,6 +1,7 @@
 import { Storage } from './Storage';
 import { Trips } from './Trips';
 import { ImportFlow } from './ImportFlow';
+import { Settings } from './Settings';
 
 export const Session = (() => {
   // The auth token from the login action is remembered in a cookie; logout just deletes it.
@@ -17,6 +18,7 @@ export const Session = (() => {
     }
     await Storage.importLocalTrips();
     Trips.populateTripSelector();
+    await Settings.load();
     ImportFlow.importTripFromLink();
   }
 
@@ -33,6 +35,7 @@ export const Session = (() => {
       $('#btn-device-only').text('Back to device-only mode');
       $('#user-bar').removeClass('hidden');
       Trips.populateTripSelector();
+      await Settings.load();
       ImportFlow.importTripFromLink();
     } catch (e) {
       $('#login-error').text('Cannot use device storage: ' + e.message);

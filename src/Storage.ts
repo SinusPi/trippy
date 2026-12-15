@@ -96,6 +96,29 @@ export const Storage = (() => {
     return res.trip;
   }
 
+  /** Settings: localStorage when device-only, else the server (with a local cache for instant startup). */
+  const settingsKey = () => deviceOnly || localStorage.getItem(LOCAL_MODE_KEY) === '1'
+    ? 'trippy_settings' : 'trippy_settings_cache';
+
+  function readCachedSettings() {
+    try { return JSON.parse(localStorage.getItem(settingsKey()) || '{}') || {}; }
+    catch (e) { return {}; }
+  }
+
+  async function loadSettings() {
+    if (deviceOnly) return readCachedSettings();
+    const res = await apiCall('settings');
+    const settings = res.settings && typeof res.settings === 'object' ? res.settings : {};
+    localStorage.setItem(settingsKey(), JSON.stringify(settings));
+    return settings;
+  }
+
+  function saveSettings(settings) {
+    try { localStorage.setItem(settingsKey(), JSON.stringify(settings)); } catch (e) { /* cache only */ }
+    if (deviceOnly) return Promise.resolve();
+    return apiCall('settings', { settings });
+  }
+
   function queueTripRequest(id, action, payload) {
     const previous = tripRequests.get(id) || Promise.resolve();
     const request = previous.catch(() => {}).then(() => apiCall(action, payload));
@@ -193,6 +216,9 @@ export const Storage = (() => {
     loadTrips,
     loadTrip,
     fetchSharedTrip,
+    readCachedSettings,
+    loadSettings,
+    saveSettings,
     reportStorageError,
     saveTrip,
     flushTripSave,
