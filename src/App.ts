@@ -8,6 +8,7 @@ import { Drive } from './Drive';
 import { Metro } from './Metro';
 import { ImportFlow } from './ImportFlow';
 import { Session } from './Session';
+import { Settings } from './Settings';
 
 export const App = (() => {
   function bindTripControls() {
@@ -352,6 +353,7 @@ export const App = (() => {
 
   function initialize() {
     Format.loadAppVersion();
+    Settings.initialize();
     bindTripControls();
     bindSharingControls();
     bindEditorControls();

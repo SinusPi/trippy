@@ -17,6 +17,7 @@
 <!-- ===== SIDEBAR ===== -->
 <aside id="sidebar">
   <header>
+    <button id="btn-settings" title="Settings" aria-label="Settings">☰</button>
     <h1>🗺 Trippy</h1>
     <p class="subtitle">Route Progress Tracker <span id="app-version">version loading…</span></p>
     <p id="user-bar" class="subtitle hidden">👤 <span id="current-user"></span>
@@ -225,6 +226,23 @@
       <button id="import-modal-overwrite" class="action-btn danger" style="display:none">Overwrite</button>
       <button id="import-modal-rename"    class="action-btn secondary" style="display:none">Rename</button>
       <button id="import-modal-cancel"    class="action-btn secondary">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SETTINGS MODAL ===== -->
+<div id="settings-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>Settings</h3>
+    <label class="settings-row">Color scheme
+      <select id="setting-theme">
+        <option value="auto">Device default</option>
+        <option value="light">Day</option>
+        <option value="dark">Night</option>
+      </select>
+    </label>
+    <div class="modal-actions">
+      <button id="settings-modal-close" class="action-btn secondary">Close</button>
     </div>
   </div>
 </div>
