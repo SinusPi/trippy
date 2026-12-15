@@ -202,8 +202,16 @@
   </div>
 </div>
 
+<!-- ===== SPLASH (shown until app.js decides between login and auto-login) ===== -->
+<div id="splash"><h1>🗺 Trippy</h1><p id="splash-msg" class="hint">Loading…</p></div>
+
+<!-- ===== LOGGING-IN MODAL ===== -->
+<div id="loading-modal" class="modal hidden">
+  <div class="modal-box"><h3>Logging in…</h3></div>
+</div>
+
 <!-- ===== LOGIN MODAL ===== -->
-<div id="login-modal" class="modal">
+<div id="login-modal" class="modal hidden">
   <div class="modal-box">
     <h3>Log in</h3>
     <input id="login-username" type="text" maxlength="64" placeholder="Username" autocomplete="username">
@@ -265,6 +273,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
 <!-- App JS -->
-<script src="dist/app.js"></script>
+<script src="dist/app.js" onerror="document.getElementById('splash-msg').textContent='Failed to load the app. Check your connection and reload.'"></script>
 </body>
 </html>
