@@ -6,6 +6,7 @@ import { Geometry } from './Geometry';
 import { Editor } from './Editor';
 import { Metro } from './Metro';
 import { App } from './App';
+import { ImportFlow } from './ImportFlow';
 
 $(App.initialize);
 
@@ -23,6 +24,7 @@ const api = {
     computeMetroLayout: Metro.computeMetroLayout,
     buildMetroLineSvg: Metro.buildMetroLineSvg,
     buildMetroVerticalSvg: Metro.buildMetroVerticalSvg,
+    importFromHash: ImportFlow.importTripFromHash,
     duplicateTrip: Trips.duplicateTrip,
     loadTrips: Storage.loadTrips,
     loadTrip: Storage.loadTrip,

@@ -59,13 +59,15 @@ export const App = (() => {
      * Open the share modal for the currently-edited trip, populated with both
      * the compact share URL and the plain-text compact JSON, plus a QR code.
      */
-    $('#btn-export-trip').on('click', ()=>{
+    $('#btn-export-trip').on('click', async () => {
       const trip = Editor.getEditTrip();
       if (!trip) return;
-      const url = ImportExport.encodeURL(trip);
+      try { await Storage.flushTripSave(trip.id); }
+      catch (e) { Storage.reportStorageError('Saving trip failed', e); return; }
+      const url = ImportExport.shareLink(trip);
       const text = ImportExport.encodeTrip(trip);
       $('#share-url-input').val(url);
-      $('#share-url-note').toggleClass('hidden', url.length <= 2000);
+      $('#share-url-note').toggleClass('hidden', !Storage.deviceOnly);
       $('#share-text-input').val(text);
 
       // Generate QR code with adaptive sizing for large URLs (up to 2KB)

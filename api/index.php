@@ -75,6 +75,15 @@ if ($action === 'login') {
     out(['token' => $token, 'user' => $name]);
 }
 
+if ($action === 'shared-trip') {
+    // Public read by trip id (ids are unguessable); used by #trip=ID in-app sharing.
+    $st = $db->prepare('SELECT data FROM trips WHERE trip_id = ? LIMIT 1');
+    $st->execute([$_GET['id'] ?? '']);
+    $data = $st->fetchColumn();
+    if ($data === false) out(['error' => 'trip not found'], 404);
+    out(['trip' => json_decode($data, true)]);
+}
+
 $auth = userFromToken($db, bearerToken());
 if (!$auth) out(['error' => 'not logged in'], 401);
 [$uid, $userName] = $auth;

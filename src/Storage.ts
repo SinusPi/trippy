@@ -85,6 +85,17 @@ export const Storage = (() => {
     return tripLoads.get(id);
   }
 
+  /** Fetch a trip by id for copy-import: from this device's local trips, else from the server. */
+  async function fetchSharedTrip(id) {
+    try {
+      const local = readLocalTrips().find(t => t.id === id);
+      if (local) return local;
+    } catch (e) { /* ignore unreadable local data */ }
+    const res = await apiCall('shared-trip&id=' + encodeURIComponent(id));
+    if (!res.trip || !Array.isArray(res.trip.waypoints)) throw new Error('Invalid trip data');
+    return res.trip;
+  }
+
   function queueTripRequest(id, action, payload) {
     const previous = tripRequests.get(id) || Promise.resolve();
     const request = previous.catch(() => {}).then(() => apiCall(action, payload));
@@ -181,6 +192,7 @@ export const Storage = (() => {
     apiCall,
     loadTrips,
     loadTrip,
+    fetchSharedTrip,
     reportStorageError,
     saveTrip,
     flushTripSave,

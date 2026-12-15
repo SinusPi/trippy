@@ -54,6 +54,9 @@ export const Session = (() => {
   }
 
   function initialize() {
+    $(window).on('hashchange', () => {
+      if ($('body').hasClass('authenticated')) ImportFlow.importTripFromHash();
+    });
     $('#btn-login').on('click', doLogin);
     $('#btn-device-only').on('click', () => {
       if (Storage.deviceOnly) $('#login-modal').addClass('hidden');

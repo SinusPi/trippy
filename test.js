@@ -1183,7 +1183,7 @@ async function testAppInitialization() {
   const document = { cookie: '', body, getElementById: () => container };
   const window = {
     matchMedia: () => ({ matches: false, addEventListener() {} }),
-    location: { search: '' },
+    location: { search: '', hash: '', pathname: '/' },
   };
   function $(selector) {
     if (typeof selector === 'function') { ready = selector; return; }
@@ -1214,6 +1214,7 @@ async function testAppInitialization() {
     L: { map: () => map, tileLayer: () => ({ addTo() {} }) },
     ResizeObserver: class { observe() {} },
     fetch: async () => ({ ok: true, json: async () => ({ version: 'test' }) }),
+    history: { replaceState() { window.location.hash = ''; } },
     console, URLSearchParams, setTimeout, clearTimeout,
   };
   try {
@@ -1237,6 +1238,13 @@ async function testAppInitialization() {
     assert.strictEqual(saved.length, 1);
     assert.strictEqual(saved[0].name, 'New Trip');
     assert.deepStrictEqual(saved[0].waypoints, []);
+    // #trip=ID clones an existing trip as a copy
+    window.location.hash = '#trip=' + context.Trippy.trips[0].id;
+    await context.Trippy.importFromHash();
+    assert.strictEqual(context.Trippy.trips.length, 2);
+    assert.strictEqual(context.Trippy.trips[1].name, 'New Trip-1');
+    assert.notStrictEqual(context.Trippy.trips[1].id, context.Trippy.trips[0].id);
+    assert.strictEqual(JSON.parse(storage.get('trippy_trips')).length, 2);
     console.log('  ✓ initializes event wiring and starts the device-only session');
     passed++;
   } catch (e) {

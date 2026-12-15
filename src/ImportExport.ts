@@ -344,6 +344,7 @@ export const ImportExport = (() => {
     decodeTripFromParam,
     decodeTripFromText,
     encodeURL: (trip) => buildExportUrl(V3.encode(trip)),
+    shareLink: (trip) => window.location.origin + window.location.pathname + '#trip=' + encodeURIComponent(trip.id),
     uniqueTripName,
     sanitizeWaypoint,
     doImport,

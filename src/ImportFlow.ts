@@ -1,5 +1,8 @@
 import { ImportExport } from './ImportExport';
 import { Trips } from './Trips';
+import { Storage } from './Storage';
+import { Editor } from './Editor';
+import { Format } from './Format';
 
 export const ImportFlow = (() => {
   /**
@@ -9,7 +12,7 @@ export const ImportFlow = (() => {
   function importTripFromUrl() {
     const params = new URLSearchParams(window.location.search);
     const encoded = params.get('trip');
-    if (!encoded) return;
+    if (!encoded) return importTripFromHash();
 
     const data = ImportExport.decodeTripFromParam(encoded);
     if (!data || typeof data.name !== 'string' || !data.name.trim() ||
@@ -19,6 +22,31 @@ export const ImportFlow = (() => {
     }
 
     return confirmImport(data);
+  }
+
+  /** Handle #trip=ID: clone that trip into the current user's trips. */
+  let hashBusy = false;
+  async function importTripFromHash() {
+    const m = window.location.hash.match(/^#trip=([^&]+)/);
+    if (!m || hashBusy) return;
+    hashBusy = true;
+    const id = decodeURIComponent(m[1]);
+    history.replaceState({}, '', window.location.pathname + window.location.search);
+    try {
+      const src = await Storage.fetchSharedTrip(id);
+      const copy = Trips.duplicateTrip(src, ImportExport.uniqueTripName(String(src.name || 'Shared trip')));
+      const trip = { id: Format.uid(), ...copy };
+      Trips.trips.push(trip);
+      Storage.saveTrip(trip);
+      Trips.populateTripSelector();
+      Editor.renderTripList();
+      $('#trip-selector').val(trip.id);
+      Trips.activateSelectedTrip();
+    } catch (e) {
+      alert('Could not import the shared trip: ' + e.message);
+    } finally {
+      hashBusy = false;
+    }
   }
 
   function confirmImport(data) {
@@ -48,6 +76,7 @@ export const ImportFlow = (() => {
 
   return {
     importTripFromUrl,
+    importTripFromHash,
     confirmImport,
   };
 })();
