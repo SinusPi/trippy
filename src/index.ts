@@ -24,7 +24,7 @@ const api = {
     computeMetroLayout: Metro.computeMetroLayout,
     buildMetroLineSvg: Metro.buildMetroLineSvg,
     buildMetroVerticalSvg: Metro.buildMetroVerticalSvg,
-    importFromHash: ImportFlow.importTripFromHash,
+    importFromHash: ImportFlow.importTripFromLink,
     duplicateTrip: Trips.duplicateTrip,
     loadTrips: Storage.loadTrips,
     loadTrip: Storage.loadTrip,

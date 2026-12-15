@@ -168,17 +168,6 @@ export const ImportExport = (() => {
 
 
   /**
-   * Encode a trip as a URL-safe base64url string (v2 compact format).
-   * Produces roughly half the bytes of the old verbose JSON base64 encoding.
-   */
-  function makeURLsafe(base64EncodedTrip) {
-    // got base64, now make it URL-safe by replacing + with -, / with _, and removing padding = chars
-    let end = base64EncodedTrip.length;
-    while (end > 0 && base64EncodedTrip[end - 1] === '=') end--;
-    return base64EncodedTrip.slice(0, end).replace(/\+/g, '-').replace(/\//g, '_').replace(/ /g,"+");
-  }
-
-  /**
    * Decode a trip from a URL parameter.
    * Supports the current compact base64url (v2) format and the legacy base64-JSON format.
    * @returns {Trip|null}
@@ -211,10 +200,11 @@ export const ImportExport = (() => {
   function decodeTripFromText(text) {
     const trimmed = text.trim();
     // If the text looks like a URL, extract the trip param and decode it.
-    if (trimmed.includes('?trip=') || trimmed.includes('&trip=')) {
+    if (/[?&#]trip=/.test(trimmed)) {
       try {
         const url     = new URL(trimmed);
-        const encoded = url.searchParams.get('trip');
+        const hash    = url.hash.match(/^#trip=([^&]+)/);
+        const encoded = hash ? decodeURIComponent(hash[1]) : url.searchParams.get('trip');
         if (encoded) return decodeTripFromParam(encoded);
       } catch (e) { /* fall through */ }
     }
@@ -234,11 +224,6 @@ export const ImportExport = (() => {
   }
 
   /**
-   * Build a shareable URL for the given trip.
-   */
-  function buildExportUrl(base64EncodedTrip) {
-    return window.location.origin + window.location.pathname + '?trip=' + makeURLsafe(base64EncodedTrip);
-  }
 
   /**
    * Return a trip name that does not conflict with any existing trip name.
@@ -343,8 +328,9 @@ export const ImportExport = (() => {
     encodeTripForUrl,
     decodeTripFromParam,
     decodeTripFromText,
-    encodeURL: (trip) => buildExportUrl(V3.encode(trip)),
-    shareLink: (trip) => window.location.origin + window.location.pathname + '#trip=' + encodeURIComponent(trip.id),
+    /** Short id link for stored trips; self-contained encoded link for device-only trips. */
+    shareLink: (trip, selfContained) => window.location.origin + window.location.pathname + '#trip=' +
+      encodeURIComponent(selfContained ? V3.encode(trip) : trip.id),
     uniqueTripName,
     sanitizeWaypoint,
     doImport,

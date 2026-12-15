@@ -17,7 +17,7 @@ export const Session = (() => {
     }
     await Storage.importLocalTrips();
     Trips.populateTripSelector();
-    ImportFlow.importTripFromUrl();
+    ImportFlow.importTripFromLink();
   }
 
   async function startDeviceSession() {
@@ -33,7 +33,7 @@ export const Session = (() => {
       $('#btn-device-only').text('Back to device-only mode');
       $('#user-bar').removeClass('hidden');
       Trips.populateTripSelector();
-      ImportFlow.importTripFromUrl();
+      ImportFlow.importTripFromLink();
     } catch (e) {
       $('#login-error').text('Cannot use device storage: ' + e.message);
     }
@@ -55,7 +55,7 @@ export const Session = (() => {
 
   function initialize() {
     $(window).on('hashchange', () => {
-      if ($('body').hasClass('authenticated')) ImportFlow.importTripFromHash();
+      if ($('body').hasClass('authenticated')) ImportFlow.importTripFromLink();
     });
     $('#btn-login').on('click', doLogin);
     $('#btn-device-only').on('click', () => {

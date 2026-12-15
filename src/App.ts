@@ -64,10 +64,10 @@ export const App = (() => {
       if (!trip) return;
       try { await Storage.flushTripSave(trip.id); }
       catch (e) { Storage.reportStorageError('Saving trip failed', e); return; }
-      const url = ImportExport.shareLink(trip);
+      const url = ImportExport.shareLink(trip, Storage.deviceOnly);
       const text = ImportExport.encodeTrip(trip);
       $('#share-url-input').val(url);
-      $('#share-url-note').toggleClass('hidden', !Storage.deviceOnly);
+      $('#share-url-note').toggleClass('hidden', url.length <= 2000);
       $('#share-text-input').val(text);
 
       // Generate QR code with adaptive sizing for large URLs (up to 2KB)

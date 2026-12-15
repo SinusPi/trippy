@@ -1,6 +1,6 @@
 {
   "name": "trippy",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Route Progress Tracker",
   "scripts": {
     "build": "webpack",

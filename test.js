@@ -1245,6 +1245,10 @@ async function testAppInitialization() {
     assert.strictEqual(context.Trippy.trips[1].name, 'New Trip-1');
     assert.notStrictEqual(context.Trippy.trips[1].id, context.Trippy.trips[0].id);
     assert.strictEqual(JSON.parse(storage.get('trippy_trips')).length, 2);
+    // self-contained link (device-only share) imports without any lookup
+    window.location.hash = '#trip=' + encodeURIComponent(context.Trippy.encodeTripV3({ name: 'Inline', waypoints: [{ lat: 1, lng: 2, name: 'A', desc: '' }] }));
+    await context.Trippy.importFromHash();
+    assert.strictEqual(context.Trippy.trips[2].name, 'Inline');
     console.log('  ✓ initializes event wiring and starts the device-only session');
     passed++;
   } catch (e) {
