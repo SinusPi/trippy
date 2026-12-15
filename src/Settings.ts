@@ -2,10 +2,11 @@ import { Storage } from './Storage';
 
 export interface SettingsData {
   theme: 'auto' | 'light' | 'dark';
+  notifyMode: 'none' | 'visual' | 'audible' | 'both';
 }
 
 export const Settings = (() => {
-  const DEFAULTS: SettingsData = { theme: 'auto' };
+  const DEFAULTS: SettingsData = { theme: 'auto', notifyMode: 'none' };
 
   let current: SettingsData = { ...DEFAULTS, ...Storage.readCachedSettings() };
 
@@ -19,6 +20,7 @@ export const Settings = (() => {
 
   function syncDialog() {
     $('#setting-theme').val(current.theme);
+    $('#setting-notify').val(current.notifyMode);
   }
 
   /** Load the stored settings for the current session (account or device). */
@@ -49,6 +51,9 @@ export const Settings = (() => {
     });
     $('#setting-theme').on('change', () => {
       set({ theme: $('#setting-theme').val() as SettingsData['theme'] });
+    });
+    $('#setting-notify').on('change', () => {
+      set({ notifyMode: $('#setting-notify').val() as SettingsData['notifyMode'] });
     });
   }
 

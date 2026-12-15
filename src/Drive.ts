@@ -276,6 +276,9 @@ export const Drive = (() => {
     $('#stat-speed').text(speedKmh !== null ? `${Math.round(speedKmh)}\u202fkm/h` : '—');
     $('#progress-bar').css('width', pct.toFixed(1) + '%');
 
+    // ── Waypoint approach alert
+    checkApproach(trip, positionInfo, routeSpeedMs);
+
     // ── Upcoming waypoints (up to 3)
     renderUpcomingWaypoints(trip, positionInfo, routeSpeedMs);
 

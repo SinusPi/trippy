@@ -9,6 +9,7 @@ import { Metro } from './Metro';
 import { ImportFlow } from './ImportFlow';
 import { Session } from './Session';
 import { Settings } from './Settings';
+import { Notify } from './Notify';
 
 export const App = (() => {
   function bindTripControls() {
@@ -354,6 +355,7 @@ export const App = (() => {
   function initialize() {
     Format.loadAppVersion();
     Settings.initialize();
+    Notify.initialize();
     bindTripControls();
     bindSharingControls();
     bindEditorControls();
