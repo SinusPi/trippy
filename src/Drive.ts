@@ -3,6 +3,8 @@ import { Trips } from './Trips';
 import { Geometry } from './Geometry';
 import { MapView } from './MapView';
 import { Metro } from './Metro';
+import { Notify } from './Notify';
+import { Settings } from './Settings';
 
 export const Drive = (() => {
   /**
@@ -207,6 +209,25 @@ export const Drive = (() => {
     }
   }
 
+  const APPROACH_SECONDS = 60;
+
+  /** Alerts once per named waypoint when it is within a minute away and we are getting closer. */
+  function checkApproach(trip, positionInfo, routeSpeedMs) {
+    const idx = positionInfo.upcomingIndices.find(i => trip.waypoints[i].name);
+    if (idx === undefined) { driveState.approachIdx = null; return; }
+    const dist = positionInfo.cumDist[idx] - positionInfo.distAlong;
+    const closing = driveState.approachIdx === idx && driveState.approachDist > dist;
+    driveState.approachIdx = idx;
+    driveState.approachDist = dist;
+    const alerted = driveState.alerted || (driveState.alerted = new Set());
+    if (alerted.has(idx) || !closing || Settings.current.notifyMode === 'none') return;
+    if (routeSpeedMs === null || routeSpeedMs <= MIN_SPEED_FOR_ETA_MPS) return;
+    const eta = dist / routeSpeedMs;
+    if (eta > APPROACH_SECONDS) return;
+    alerted.add(idx);
+    Notify.approaching(trip.waypoints[idx].name, Format.fmtDist(dist), Format.fmtEta(eta) || '< 1 min');
+  }
+
   function onGpsUpdate(geoPos, fromTest = false) {
     if (!driveState) return;
     // When test mode is active, ignore real GPS updates so the test position sticks
@@ -275,6 +296,9 @@ export const Drive = (() => {
     $('#stat-total').text(Format.fmtDist(positionInfo.totalDist));
     $('#stat-speed').text(speedKmh !== null ? `${Math.round(speedKmh)}\u202fkm/h` : '—');
     $('#progress-bar').css('width', pct.toFixed(1) + '%');
+
+    // ── Waypoint approach alert
+    checkApproach(trip, positionInfo, routeSpeedMs);
 
     // ── Upcoming waypoints (up to 3)
     renderUpcomingWaypoints(trip, positionInfo, routeSpeedMs);

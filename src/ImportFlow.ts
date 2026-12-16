@@ -1,24 +1,49 @@
 import { ImportExport } from './ImportExport';
 import { Trips } from './Trips';
+import { Storage } from './Storage';
+import { Editor } from './Editor';
+import { Format } from './Format';
 
 export const ImportFlow = (() => {
+  const isEncodedTrip = (v: string) => v.startsWith('v3;') || v.startsWith('v2_');
+
   /**
-   * Check the current URL for a ?trip= parameter.  If found, decode the trip
-   * and open the import-confirmation modal so the user can decide what to do.
+   * Handle a share link: #trip=VALUE (or legacy ?trip=VALUE). VALUE is either the id
+   * of a stored trip or a self-contained encoded trip (v3;… / v2_… / legacy base64).
+   * Either way the trip is copied into the current user's trips.
    */
-  function importTripFromUrl() {
-    const params = new URLSearchParams(window.location.search);
-    const encoded = params.get('trip');
-    if (!encoded) return;
-
-    const data = ImportExport.decodeTripFromParam(encoded);
-    if (!data || typeof data.name !== 'string' || !data.name.trim() ||
-        !Array.isArray(data.waypoints) || data.waypoints.length === 0) {
-      alert('Could not read the trip from the URL – the link may be invalid or corrupted.');
-      return;
+  let linkBusy = false;
+  async function importTripFromLink() {
+    const hash = window.location.hash.match(/^#trip=([^&]+)/);
+    const query = new URLSearchParams(window.location.search).get('trip');
+    const value = hash ? decodeURIComponent(hash[1]) : query;
+    if (!value || linkBusy) return;
+    linkBusy = true;
+    history.replaceState({}, '', window.location.pathname);
+    try {
+      let src;
+      if (isEncodedTrip(value) || !hash) {
+        src = ImportExport.decodeTripFromParam(value);
+        if (!src || typeof src.name !== 'string' || !src.name.trim() ||
+            !Array.isArray(src.waypoints) || src.waypoints.length === 0) {
+          throw new Error('the link may be invalid or corrupted.');
+        }
+      } else {
+        src = await Storage.fetchSharedTrip(value);
+      }
+      const copy = Trips.duplicateTrip(src, ImportExport.uniqueTripName(String(src.name || 'Shared trip')));
+      const trip = { id: Format.uid(), ...copy };
+      Trips.trips.push(trip);
+      Storage.saveTrip(trip);
+      Trips.populateTripSelector();
+      Editor.renderTripList();
+      $('#trip-selector').val(trip.id);
+      Trips.activateSelectedTrip();
+    } catch (e) {
+      alert('Could not import the shared trip: ' + e.message);
+    } finally {
+      linkBusy = false;
     }
-
-    return confirmImport(data);
   }
 
   function confirmImport(data) {
@@ -47,7 +72,7 @@ export const ImportFlow = (() => {
   }
 
   return {
-    importTripFromUrl,
+    importTripFromLink,
     confirmImport,
   };
 })();

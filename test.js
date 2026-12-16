@@ -1180,10 +1180,11 @@ async function testAppInitialization() {
   let ready;
   const container = { addEventListener() {}, classList: { toggle() {} } };
   const body = { appendChild() {}, classList: { toggle() {} } };
-  const document = { cookie: '', body, getElementById: () => container };
+  const documentElement = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
+  const document = { cookie: '', body, documentElement, getElementById: () => container, addEventListener() {} };
   const window = {
     matchMedia: () => ({ matches: false, addEventListener() {} }),
-    location: { search: '' },
+    location: { search: '', hash: '', pathname: '/' },
   };
   function $(selector) {
     if (typeof selector === 'function') { ready = selector; return; }
@@ -1198,6 +1199,7 @@ async function testAppInitialization() {
         prop() { return this; },
         empty() { return this; },
         append() { return this; },
+        appendTo() { return this; },
       };
       elements.set(selector, { state, chain });
     }
@@ -1214,6 +1216,8 @@ async function testAppInitialization() {
     L: { map: () => map, tileLayer: () => ({ addTo() {} }) },
     ResizeObserver: class { observe() {} },
     fetch: async () => ({ ok: true, json: async () => ({ version: 'test' }) }),
+    alert: m => { throw new Error('alert: ' + m); },
+    history: { replaceState() { window.location.hash = ''; } },
     console, URLSearchParams, setTimeout, clearTimeout,
   };
   try {
@@ -1232,11 +1236,28 @@ async function testAppInitialization() {
     assert.strictEqual(storage.get('trippy_device_only'), '1');
     assert.strictEqual(elements.get('#current-user').state.text, 'This device only');
     assert(elements.get('body').state.classes.has('authenticated'));
+    // theme setting is stored on-device and applied as a data-theme flag
+    elements.get('#setting-theme').state.value = 'dark';
+    await handlers.get('#setting-theme:change').call(elements.get('#setting-theme').chain);
+    assert.strictEqual(documentElement.attrs['data-theme'], 'dark');
+    assert.strictEqual(JSON.parse(storage.get('trippy_settings')).theme, 'dark');
     handlers.get('#btn-new-trip:click')();
     const saved = JSON.parse(storage.get('trippy_trips'));
     assert.strictEqual(saved.length, 1);
     assert.strictEqual(saved[0].name, 'New Trip');
     assert.deepStrictEqual(saved[0].waypoints, []);
+    handlers.get('#btn-drive-mode:click')();
+    // #trip=ID clones an existing trip as a copy
+    window.location.hash = '#trip=' + context.Trippy.trips[0].id;
+    await context.Trippy.importFromHash();
+    assert.strictEqual(context.Trippy.trips.length, 2);
+    assert.strictEqual(context.Trippy.trips[1].name, 'New Trip-1');
+    assert.notStrictEqual(context.Trippy.trips[1].id, context.Trippy.trips[0].id);
+    assert.strictEqual(JSON.parse(storage.get('trippy_trips')).length, 2);
+    // self-contained link (device-only share) imports without any lookup
+    window.location.hash = '#trip=' + encodeURIComponent(context.Trippy.encodeTripV3({ name: 'Inline', waypoints: [{ lat: 1, lng: 2, name: 'A', desc: '' }] }));
+    await context.Trippy.importFromHash();
+    assert.strictEqual(context.Trippy.trips[2].name, 'Inline');
     console.log('  ✓ initializes event wiring and starts the device-only session');
     passed++;
   } catch (e) {

@@ -8,6 +8,8 @@ import { Drive } from './Drive';
 import { Metro } from './Metro';
 import { ImportFlow } from './ImportFlow';
 import { Session } from './Session';
+import { Settings } from './Settings';
+import { Notify } from './Notify';
 
 export const App = (() => {
   function bindTripControls() {
@@ -59,10 +61,12 @@ export const App = (() => {
      * Open the share modal for the currently-edited trip, populated with both
      * the compact share URL and the plain-text compact JSON, plus a QR code.
      */
-    $('#btn-export-trip').on('click', ()=>{
+    $('#btn-export-trip').on('click', async () => {
       const trip = Editor.getEditTrip();
       if (!trip) return;
-      const url = ImportExport.encodeURL(trip);
+      try { await Storage.flushTripSave(trip.id); }
+      catch (e) { Storage.reportStorageError('Saving trip failed', e); return; }
+      const url = ImportExport.shareLink(trip, Storage.deviceOnly);
       const text = ImportExport.encodeTrip(trip);
       $('#share-url-input').val(url);
       $('#share-url-note').toggleClass('hidden', url.length <= 2000);
@@ -350,6 +354,8 @@ export const App = (() => {
 
   function initialize() {
     Format.loadAppVersion();
+    Settings.initialize();
+    Notify.initialize();
     bindTripControls();
     bindSharingControls();
     bindEditorControls();

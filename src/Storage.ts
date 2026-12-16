@@ -85,6 +85,40 @@ export const Storage = (() => {
     return tripLoads.get(id);
   }
 
+  /** Fetch a trip by id for copy-import: from this device's local trips, else from the server. */
+  async function fetchSharedTrip(id) {
+    try {
+      const local = readLocalTrips().find(t => t.id === id);
+      if (local) return local;
+    } catch (e) { /* ignore unreadable local data */ }
+    const res = await apiCall('shared-trip&id=' + encodeURIComponent(id));
+    if (!res.trip || !Array.isArray(res.trip.waypoints)) throw new Error('Invalid trip data');
+    return res.trip;
+  }
+
+  /** Settings: localStorage when device-only, else the server (with a local cache for instant startup). */
+  const settingsKey = () => deviceOnly || localStorage.getItem(LOCAL_MODE_KEY) === '1'
+    ? 'trippy_settings' : 'trippy_settings_cache';
+
+  function readCachedSettings() {
+    try { return JSON.parse(localStorage.getItem(settingsKey()) || '{}') || {}; }
+    catch (e) { return {}; }
+  }
+
+  async function loadSettings() {
+    if (deviceOnly) return readCachedSettings();
+    const res = await apiCall('settings');
+    const settings = res.settings && typeof res.settings === 'object' ? res.settings : {};
+    localStorage.setItem(settingsKey(), JSON.stringify(settings));
+    return settings;
+  }
+
+  function saveSettings(settings) {
+    try { localStorage.setItem(settingsKey(), JSON.stringify(settings)); } catch (e) { /* cache only */ }
+    if (deviceOnly) return Promise.resolve();
+    return apiCall('settings', { settings });
+  }
+
   function queueTripRequest(id, action, payload) {
     const previous = tripRequests.get(id) || Promise.resolve();
     const request = previous.catch(() => {}).then(() => apiCall(action, payload));
@@ -181,6 +215,10 @@ export const Storage = (() => {
     apiCall,
     loadTrips,
     loadTrip,
+    fetchSharedTrip,
+    readCachedSettings,
+    loadSettings,
+    saveSettings,
     reportStorageError,
     saveTrip,
     flushTripSave,
