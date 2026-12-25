@@ -10,6 +10,23 @@ export const Settings = (() => {
 
   // Filled in initialize(): Storage is not yet evaluated when this module loads (import cycle).
   let current: SettingsData = { ...DEFAULTS };
+  let tutorialDone: (() => void) | null = null;
+
+  function showMenu(tab = 'profile') {
+    ['profile', 'settings', 'about'].forEach(name => {
+      $('#menu-' + name).toggleClass('active', name === tab);
+      $('#menu-' + name + '-panel').toggleClass('hidden', name !== tab);
+    });
+    $('#settings-modal').removeClass('hidden');
+  }
+
+  function showFirstRunTutorial(done: () => void) {
+    try {
+      if (localStorage.getItem('trippy_tutorial_seen') === '1') { done(); return; }
+    } catch (e) { /* Show the tutorial if browser storage is unavailable. */ }
+    tutorialDone = done;
+    $('#tutorial-modal').removeClass('hidden');
+  }
 
   function applyTheme() {
     if (current.theme === 'light' || current.theme === 'dark') {
@@ -46,7 +63,21 @@ export const Settings = (() => {
     current = { ...DEFAULTS, ...Storage.readCachedSettings() };
     applyTheme();
     syncDialog();
-    $('#btn-settings').on('click', () => $('#settings-modal').removeClass('hidden'));
+    $('#btn-settings, #btn-profile').on('click', () => showMenu());
+    $('#menu-profile').on('click', () => showMenu('profile'));
+    $('#menu-settings').on('click', () => showMenu('settings'));
+    $('#menu-about').on('click', () => showMenu('about'));
+    $('#btn-tutorial').on('click', () => {
+      $('#settings-modal').addClass('hidden');
+      $('#tutorial-modal').removeClass('hidden');
+    });
+    $('#tutorial-ok').on('click', () => {
+      try { localStorage.setItem('trippy_tutorial_seen', '1'); } catch (e) { /* Try again next time. */ }
+      $('#tutorial-modal').addClass('hidden');
+      const done = tutorialDone;
+      tutorialDone = null;
+      if (done) done();
+    });
     $('#settings-modal-close').on('click', () => $('#settings-modal').addClass('hidden'));
     $('#settings-modal').on('click', function (e) {
       if ($(e.target).is('#settings-modal')) $('#settings-modal').addClass('hidden');
@@ -59,5 +90,5 @@ export const Settings = (() => {
     });
   }
 
-  return { initialize, load, get current() { return current; } };
+  return { initialize, load, showMenu, showFirstRunTutorial, get current() { return current; } };
 })();

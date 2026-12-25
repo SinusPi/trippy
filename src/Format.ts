@@ -31,8 +31,10 @@ export const Format = (() => {
         throw new Error('Invalid package version');
       }
       $('#app-version').text('v' + manifest.version);
+      $('#about-version').text('v' + manifest.version);
     } catch (error) {
       $('#app-version').text('version unavailable');
+      $('#about-version').text('version unavailable');
       console.error('Unable to load app version:', error);
     }
   }

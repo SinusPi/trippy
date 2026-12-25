@@ -2,6 +2,9 @@
 
 Newest first. Every version bump in `package.json` must add an entry here.
 
+## 1.0.13
+- Start in device-only mode unless an account can be restored, with a first-run tutorial and a Profile, Settings and About menu.
+
 ## 1.0.12
 - Startup now shows a blank splash until the app loads, then either the login panel or a "Logging in…" dialog (auto-login, manual login, device-only). The main controls appear only once login completes; a failed login returns to the login panel.
 

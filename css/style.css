@@ -76,7 +76,7 @@ body {
   overflow: hidden;
 }
 
-body:not(.authenticated) > :not(#splash):not(#login-modal):not(#loading-modal):not(script) {
+body:not(.authenticated) > :not(#splash):not(#settings-modal):not(#loading-modal):not(script) {
   display: none !important;
 }
 
@@ -143,6 +143,9 @@ body:not(.authenticated) > :not(#splash):not(#login-modal):not(#loading-modal):n
 }
 .tab-btn:hover   { color: var(--accent); }
 .tab-btn.active  { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+#menu-tabs { display: flex; }
+#menu-profile-panel, #menu-settings-panel, #menu-about-panel { display: flex; flex-direction: column; gap: 12px; }
+#profile-login { display: flex; flex-direction: column; gap: 12px; }
 
 /* Panels */
 .panel { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
