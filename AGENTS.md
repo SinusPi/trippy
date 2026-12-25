@@ -1,7 +1,7 @@
 # Agent workflow
 
 - Branch rules
-  - Start every agent work session branch from the `dev` branch, not `main` or another session branch.
+  - Start every agent work session branch from the `dev` branch.
   - Use branch names meaningful to the task, or branch-#### (random digits) if no context yet.
   - When finishing work, if commits were made and code changed:
     - bump patch version number, 
