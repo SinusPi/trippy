@@ -10,7 +10,7 @@
 - Session startup
   - Do not initialize Playwright at session start. Initialize it only when actually debugging the app.
 
-- User interacrion
+- User interaction
   - If a request is unclear, ask the user before proceeding. Minimise assumptions. 
 
 - Git
