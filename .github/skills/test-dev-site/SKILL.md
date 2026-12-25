@@ -1,9 +1,9 @@
 ---
-name: test-dev-branch
+name: test-dev-site
 description: Verify the app's running dev copy by opening it in a browser and analyzing its behavior.
 ---
 
-# Test a dev branch
+# Test the dev site
 
 When asked to verify a deployed dev branch:
 
