@@ -30,9 +30,10 @@ then run `npm run build`. The generated browser bundle is `dist/app.js`; build
 it after deploying the source before serving the app. Run `npm test` to build
 and execute the regression tests.
 
-Choose “Use this device only” to store trips in this browser without an account.
-These trips do not sync and will be lost if browser storage is cleared. When
-you log in, you can import them into your account.
+Trippy starts in device-only mode unless it can restore your account. Device-only
+trips do not sync and will be lost if browser storage is cleared. Log in from
+Menu → Profile to import them into your account. Revisit the tutorial from
+Menu → About.
 
 In Drive mode, use the fullscreen button beside the trip name for a focused
 view. Rotate the device to switch between the horizontal and vertical route

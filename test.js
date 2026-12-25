@@ -1130,11 +1130,11 @@ async function testAppVersion() {
   const originalFetch = global.fetch;
   const originalDollar = global.$;
   const originalError = console.error;
-  let label;
+  const labels = {};
   let loggedError;
   global.$ = selector => {
-    assert.strictEqual(selector, '#app-version');
-    return { text: value => { label = value; } };
+    assert(['#app-version', '#about-version'].includes(selector));
+    return { text: value => { labels[selector] = value; } };
   };
   console.error = (...args) => { loggedError = args; };
   try {
@@ -1144,20 +1144,22 @@ async function testAppVersion() {
       return { ok: true, json: async () => ({ version: require('./package.json').version }) };
     };
     await app.loadAppVersion();
-    assert.strictEqual(label, 'v' + require('./package.json').version);
+    assert.strictEqual(labels['#app-version'], 'v' + require('./package.json').version);
+    assert.strictEqual(labels['#about-version'], labels['#app-version']);
     console.log('  ✓ displays the current package version');
     passed++;
 
     global.fetch = async () => ({ ok: false, status: 404 });
     await app.loadAppVersion();
-    assert.strictEqual(label, 'version unavailable');
+    assert.strictEqual(labels['#app-version'], 'version unavailable');
+    assert.strictEqual(labels['#about-version'], 'version unavailable');
     assert.match(loggedError[1].message, /HTTP 404/);
     console.log('  ✓ reports unavailable package metadata');
     passed++;
 
     global.fetch = async () => ({ ok: true, json: async () => ({}) });
     await app.loadAppVersion();
-    assert.strictEqual(label, 'version unavailable');
+    assert.strictEqual(labels['#app-version'], 'version unavailable');
     assert.match(loggedError[1].message, /Invalid package version/);
     console.log('  ✓ rejects missing version metadata');
     passed++;
@@ -1174,28 +1176,35 @@ async function testAppVersion() {
 async function testAppInitialization() {
   const vm = require('node:vm');
   const fs = require('node:fs');
+  async function createApp({ token = '', seen = false, failMe = false, failLogin = false, hash = '' } = {}) {
   const handlers = new Map();
   const elements = new Map();
   const storage = new Map();
+  if (seen) storage.set('trippy_tutorial_seen', '1');
   let ready;
   const container = { addEventListener() {}, classList: { toggle() {} } };
   const body = { appendChild() {}, classList: { toggle() {} } };
   const documentElement = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
-  const document = { cookie: '', body, documentElement, getElementById: () => container, addEventListener() {} };
+  const document = { cookie: token ? 'trippy_token=' + token : '', body, documentElement, getElementById: () => container, addEventListener() {} };
   const window = {
     matchMedia: () => ({ matches: false, addEventListener() {} }),
-    location: { search: '', hash: '', pathname: '/' },
+    location: { search: '', hash, pathname: '/' },
   };
+  let reloaded = false;
+  window.location.reload = () => { reloaded = true; };
   function $(selector) {
     if (typeof selector === 'function') { ready = selector; return; }
     if (!elements.has(selector)) {
-      const state = { value: '', text: '', classes: new Set() };
+      const state = { value: '', text: '', classes: new Set(
+        ['#tutorial-modal', '#settings-modal', '#menu-settings-panel', '#menu-about-panel'].includes(selector) ? ['hidden'] : []
+      ) };
       const chain = {
         on(event, handler) { handlers.set(`${String(selector)}:${event}`, handler); return this; },
         text(value) { if (value === undefined) return state.text; state.text = value; return this; },
         val(value) { if (value === undefined) return state.value; state.value = value; return this; },
         addClass(value) { state.classes.add(value); return this; },
         removeClass(value) { state.classes.delete(value); return this; },
+        toggleClass(value, enabled) { if (enabled) state.classes.add(value); else state.classes.delete(value); return this; },
         prop() { return this; },
         empty() { return this; },
         append() { return this; },
@@ -1210,32 +1219,59 @@ async function testAppInitialization() {
   const localStorage = {
     getItem: key => storage.has(key) ? storage.get(key) : null,
     setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key),
   };
   const context = {
     $, document, window, localStorage,
     L: { map: () => map, tileLayer: () => ({ addTo() {} }) },
     ResizeObserver: class { observe() {} },
-    fetch: async () => ({ ok: true, json: async () => ({ version: 'test' }) }),
+    fetch: async url => {
+      if (url.includes('action=me')) {
+        return { ok: !failMe, json: async () => failMe ? { error: 'expired' } : { user: 'Alice' } };
+      }
+      if (url.includes('action=login')) {
+        return { ok: !failLogin, json: async () => failLogin ? { error: 'Login failed' } : { user: 'Alice', token: 'new-token' } };
+      }
+      if (url.includes('action=trip-list')) return { ok: true, json: async () => ({ trips: [] }) };
+      if (url.includes('action=settings')) return { ok: true, json: async () => ({ settings: {} }) };
+      return { ok: true, json: async () => ({ version: 'test' }) };
+    },
     alert: m => { throw new Error('alert: ' + m); },
     history: { replaceState() { window.location.hash = ''; } },
-    console, URLSearchParams, setTimeout, clearTimeout,
+    console, URLSearchParams, setTimeout, clearTimeout, location: window.location,
   };
-  try {
     vm.runInNewContext(fs.readFileSync(require.resolve('./dist/app.js'), 'utf8'), context);
     assert.strictEqual(typeof ready, 'function');
     assert.strictEqual(context.Trippy.fmtDist(1000), '1.0\u202fkm');
     assert.strictEqual(context.Trippy.deviceOnly, false);
     ready();
+    await new Promise(resolve => setImmediate(resolve));
+    return { handlers, elements, storage, context, documentElement, window, wasReloaded: () => reloaded };
+  }
+  try {
+    const { handlers, elements, storage, context, documentElement, window } = await createApp();
     assert(handlers.has('#btn-login:click'));
     assert(handlers.has('#btn-new-trip:click'));
     assert(handlers.has('#btn-drive-fullscreen:click'));
-    const startDevice = handlers.get('#btn-device-only:click');
-    assert(startDevice);
-    await startDevice();
     assert.strictEqual(context.Trippy.deviceOnly, true);
     assert.strictEqual(storage.get('trippy_device_only'), '1');
     assert.strictEqual(elements.get('#current-user').state.text, 'This device only');
     assert(elements.get('body').state.classes.has('authenticated'));
+    assert(!elements.get('#tutorial-modal').state.classes.has('hidden'));
+    assert.strictEqual(storage.has('trippy_tutorial_seen'), false);
+    handlers.get('#tutorial-ok:click')();
+    assert.strictEqual(storage.get('trippy_tutorial_seen'), '1');
+    assert(elements.get('#tutorial-modal').state.classes.has('hidden'));
+    handlers.get('#btn-settings, #btn-profile:click')();
+    handlers.get('#menu-settings:click')();
+    assert(!elements.get('#menu-settings-panel').state.classes.has('hidden'));
+    assert(elements.get('#menu-profile-panel').state.classes.has('hidden'));
+    handlers.get('#menu-about:click')();
+    assert(!elements.get('#menu-about-panel').state.classes.has('hidden'));
+    handlers.get('#btn-tutorial:click')();
+    assert(elements.get('#settings-modal').state.classes.has('hidden'));
+    assert(!elements.get('#tutorial-modal').state.classes.has('hidden'));
+    handlers.get('#tutorial-ok:click')();
     // theme setting is stored on-device and applied as a data-theme flag
     elements.get('#setting-theme').state.value = 'dark';
     await handlers.get('#setting-theme:change').call(elements.get('#setting-theme').chain);
@@ -1258,7 +1294,34 @@ async function testAppInitialization() {
     window.location.hash = '#trip=' + encodeURIComponent(context.Trippy.encodeTripV3({ name: 'Inline', waypoints: [{ lat: 1, lng: 2, name: 'A', desc: '' }] }));
     await context.Trippy.importFromHash();
     assert.strictEqual(context.Trippy.trips[2].name, 'Inline');
-    console.log('  ✓ initializes event wiring and starts the device-only session');
+    const returning = await createApp({ seen: true });
+    assert.strictEqual(returning.context.Trippy.deviceOnly, true);
+    assert(returning.elements.get('#tutorial-modal') === undefined);
+    const account = await createApp({ token: 'valid', seen: true });
+    assert.strictEqual(account.context.Trippy.deviceOnly, false);
+    assert.strictEqual(account.elements.get('#current-user').state.text, 'Alice');
+    assert(account.elements.get('#profile-login').state.classes.has('hidden'));
+    const expired = await createApp({ token: 'expired', failMe: true, seen: true });
+    assert.strictEqual(expired.context.Trippy.deviceOnly, true);
+    assert.strictEqual(expired.storage.get('trippy_device_only'), '1');
+    const failedLogin = await createApp({ failLogin: true, seen: true });
+    failedLogin.elements.get('#login-username').state.value = 'Alice';
+    await failedLogin.handlers.get('#btn-login:click')();
+    assert.strictEqual(failedLogin.elements.get('#login-error').state.text, 'Login failed');
+    assert.strictEqual(failedLogin.context.Trippy.deviceOnly, true);
+    assert(!failedLogin.elements.get('#settings-modal').state.classes.has('hidden'));
+    const login = await createApp({ seen: true });
+    login.elements.get('#login-username').state.value = 'Alice';
+    await login.handlers.get('#btn-login:click')();
+    assert(login.wasReloaded());
+    assert.strictEqual(login.storage.has('trippy_device_only'), false);
+    const shared = app.encodeTripV3({ name: 'Shared', waypoints: [{ lat: 1, lng: 2, name: 'A', desc: '' }] });
+    const firstLink = await createApp({ hash: '#trip=' + encodeURIComponent(shared) });
+    assert.strictEqual(firstLink.context.Trippy.trips.length, 0);
+    firstLink.handlers.get('#tutorial-ok:click')();
+    assert.strictEqual(firstLink.context.Trippy.trips[0].name, 'Shared');
+    assert.strictEqual(firstLink.window.location.hash, '');
+    console.log('  ✓ starts in device mode, shows and revisits the tutorial, and restores or falls back from an account');
     passed++;
   } catch (e) {
     failed++;

@@ -6,18 +6,18 @@ import { Settings } from './Settings';
 export const Session = (() => {
   function showLogin() {
     $('#splash, #loading-modal').addClass('hidden');
-    $('#login-modal').removeClass('hidden');
+    Settings.showMenu('profile');
   }
 
   function showLoading() {
-    $('#splash, #login-modal').addClass('hidden');
+    $('#splash, #settings-modal').addClass('hidden');
     $('#loading-modal').removeClass('hidden');
   }
 
   // Reveals the app and dismisses the login modal only once the session is ready.
   function showApp() {
     $('body').addClass('authenticated');
-    $('#splash, #loading-modal, #login-modal').addClass('hidden');
+    $('#splash, #loading-modal, #settings-modal').addClass('hidden');
     $('#user-bar').removeClass('hidden');
   }
 
@@ -26,6 +26,9 @@ export const Session = (() => {
     showLoading();
     Storage.deviceOnly = false;
     $('#current-user').text(user);
+    $('#profile-status').text('Logged in as ' + user);
+    $('#profile-login').addClass('hidden');
+    $('#btn-logout').removeClass('hidden');
     try { Trips.trips = await Storage.loadTrips(); }
     catch (e) {
       showApp();
@@ -36,7 +39,7 @@ export const Session = (() => {
     Trips.populateTripSelector();
     await Settings.load();
     showApp();
-    ImportFlow.importTripFromLink();
+    Settings.showFirstRunTutorial(() => ImportFlow.importTripFromLink());
   }
 
   async function startDeviceSession() {
@@ -47,12 +50,13 @@ export const Session = (() => {
       Storage.deviceOnly = true;
       Trips.trips = localTrips;
       $('#current-user').text('This device only');
-      $('#btn-logout').text('log in');
-      $('#btn-device-only').text('Back to device-only mode');
+      $('#profile-status').text('Using this device only');
+      $('#profile-login').removeClass('hidden');
+      $('#btn-logout').addClass('hidden');
       Trips.populateTripSelector();
       await Settings.load();
       showApp();
-      ImportFlow.importTripFromLink();
+      Settings.showFirstRunTutorial(() => ImportFlow.importTripFromLink());
     } catch (e) {
       $('#login-error').text('Cannot use device storage: ' + e.message);
       showLogin();
@@ -81,17 +85,8 @@ export const Session = (() => {
       if ($('body').hasClass('authenticated')) ImportFlow.importTripFromLink();
     });
     $('#btn-login').on('click', doLogin);
-    $('#btn-device-only').on('click', () => {
-      if (Storage.deviceOnly) $('#login-modal').addClass('hidden');
-      else return startDeviceSession();
-    });
     $('#login-username').on('keydown', e => { if (e.key === 'Enter') doLogin(); });
     $('#btn-logout').on('click', async function () {
-      if (Storage.deviceOnly) {
-        $('#login-error').text('');
-        showLogin();
-        return;
-      }
       try {
         await Storage.flushPendingSaves();
         Storage.setToken('');
@@ -106,12 +101,10 @@ export const Session = (() => {
         showLoading();
         Storage.apiCall('me').then(res => startSession(res.user), () => {
           Storage.setToken('');
-          showLogin();
+          startDeviceSession();
         });
-      } else if (localStorage.getItem(Storage.LOCAL_MODE_KEY) === '1') {
-        startDeviceSession();
       } else {
-        showLogin();
+        startDeviceSession();
       }
     } catch (e) {
       $('#login-error').text('Cannot access browser storage: ' + e.message);
