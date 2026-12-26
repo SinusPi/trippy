@@ -1,9 +1,11 @@
 {
   "name": "trippy",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "Route Progress Tracker",
   "scripts": {
-    "build": "webpack",
+    "build": "npm run build:js && npm run build:css",
+    "build:css": "node scripts/build-css.js",
+    "build:js": "webpack",
     "test": "npm run build && node test.js"
   },
   "devDependencies": {

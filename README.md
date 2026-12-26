@@ -32,6 +32,12 @@ then run `npm run build`. The generated browser bundle is `dist/app.js`; build
 it after deploying the source before serving the app. Run `npm test` to build
 and execute the regression tests.
 
+The CSS source is split by responsibility in `css/sections/`. Run
+`npm run build:css` to concatenate those files into the generated
+`dist/style.css`, which `index.html` serves. `dist/` also contains the generated
+JavaScript bundle and is ignored by Git. `npm run build` runs webpack first,
+then the CSS concatenation; `npm run build:js` runs only webpack.
+
 Trippy starts in device-only mode unless it can restore your account. Device-only
 trips do not sync and will be lost if browser storage is cleared. Log in from
 Menu → Profile to import them into your account. Revisit the tutorial from

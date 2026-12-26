@@ -2,6 +2,9 @@
 
 Newest first. Every version bump in `package.json` must add an entry here.
 
+## 1.0.15
+- Split CSS into maintainable source sections with a generated `dist/style.css` build artifact.
+
 ## 1.0.14
 - Added mobile system waypoint alerts and an always-awake option for fullscreen drive mode, with settings and fullscreen-panel controls.
 

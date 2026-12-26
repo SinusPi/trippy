@@ -1,0 +1,152 @@
+/* CODEMAP: reset, variables, themes, base page and fullscreen shell */
+/* ===== RESET & BASE ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --sidebar-w: 320px;
+  --accent: #2563eb;
+  --accent-h: #1d4ed8;
+  --danger: #dc2626;
+  --danger-h: #b91c1c;
+  --bg: #f1f5f9;
+  --card-bg: #ffffff;
+  --border: #e2e8f0;
+  --text: #1e293b;
+  --muted: #64748b;
+  --radius: 8px;
+  --secondary-h: #cbd5e1;
+  --danger-bg: #fee2e2;
+  --hover-bg: #dbeafe;
+  --hint-bg: #f0f9ff;
+  color-scheme: light;
+
+  &[data-theme="dark"] {
+    --bg: #0f172a;
+    --card-bg: #1e293b;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --secondary-h: #475569;
+    --danger-bg: #7f1d1d;
+    --hover-bg: #1e3a8a;
+    --hint-bg: #172554;
+    color-scheme: dark;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    --bg: #0f172a;
+    --card-bg: #1e293b;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --secondary-h: #475569;
+    --danger-bg: #7f1d1d;
+    --hover-bg: #1e3a8a;
+    --hint-bg: #172554;
+    color-scheme: dark;
+  }
+}
+
+body {
+  display: flex;
+  height: 100vh;
+  font: 14px system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  overflow: hidden;
+
+  &:not(.authenticated) > :not(#splash):not(#settings-modal):not(#loading-modal):not(script) {
+    display: none !important;
+  }
+
+  &.drive-fullscreen {
+    #sidebar {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      min-width: 0;
+      max-height: none;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      border: 0;
+      z-index: 2000;
+    }
+
+    #sidebar > header,
+    #trip-top-section,
+    #mode-tabs,
+    #gps-status,
+    #upcoming-waypoints,
+    #map-container { display: none; }
+    #drive-panel { min-height: 0; padding: 8px 2px; }
+    #drive-status-section { flex: 1; min-height: 0; }
+    #drive-status-section > .section-header { order: 0; }
+    #drive-trip-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #btn-keep-awake { display: inline-flex; }
+    #progress-card { order: 1; }
+    #progress-card.hidden { display: flex !important; }
+    #metro-section,
+    #metro-v-section {
+      order: 2;
+      flex: 1;
+      min-height: 0;
+    }
+    #metro-line-container {
+      flex: 1;
+      min-height: 0;
+
+      svg {
+        width: auto;
+        max-width: 100%;
+        max-height: 100%;
+      }
+    }
+    #metro-v-scroll {
+      flex: 1;
+      min-height: 0;
+      max-height: none;
+    }
+
+    @media (orientation: landscape) { #metro-v-section { display: none; } }
+    @media (orientation: portrait) { #metro-section { display: none; } }
+  }
+
+  &:not(.drive-fullscreen) #btn-keep-awake { display: none; }
+}
+
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--bg);
+}
+
+#wp-toast {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  max-width: 90vw;
+  padding: 12px 18px;
+  border-radius: var(--radius);
+  background: #f59e0b;
+  color: #1e293b;
+  font-weight: 600;
+  font-size: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
