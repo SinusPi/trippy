@@ -1,6 +1,27 @@
+# Project description
+
+Define a map route and watch your progress along it.
+
+Optimized for mobile as a navigation aid when traveling.
+
+## Features
+
+- **Build a route on the map.** User adds waypoints, gives optional descriptions.
+- **Drive mode.** A focused fullscreen view with live progress, speed, ETA and upcoming waypoints.
+- **Notifications** when nearing a waypoint.
+- **Import, export and share** your routes. User can show a QR code to another person and it'll open the route in their phone.
+- **Account optional.** Use this device only, or log in to store routes online.
+
+# Code layout
+
+* Typescript source in `src/*.ts`.
+* Compile with `npm run build`.
+* Generated browser bundle is `dist/app.js`.
+* Test with `npm test` to build and execute the regression tests.
+
 # Agent workflow
 
-## Copilot Cloud rules:
+## Copilot Cloud Agent rules:
 
 - Branch rules
   - Before first push: If work branch is a random "adjective-noun", rename it to be meaningful to the task, or branch-#### (random digits) if no context yet.
