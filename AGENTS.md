@@ -1,5 +1,7 @@
 # Agent workflow
 
+## Copilot Cloud rules:
+
 - Branch rules
   - Before first push: If work branch is a random "adjective-noun", rename it to be meaningful to the task, or branch-#### (random digits) if no context yet.
   - When finishing work, if commits were made and code changed:
@@ -8,6 +10,8 @@
 
 - Session startup
   - Do not initialize Playwright at session start. Initialize it only when actually debugging the app.
+
+## General rules:
 
 - User interaction
   - If a request is unclear, ask the user before proceeding. Minimise assumptions. 
