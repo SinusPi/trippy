@@ -1,14 +1,14 @@
 ---
 name: deploy-curl
-description: Perform deployment web request when running a deploy-* skill.
+description: Perform deployment web request when running a deploy-* skill. Internal tool.
 ---
 
 # Perform deployment
 
-1. Deploy current branch using the command below.
-   Never expose secret; stop if GITPULL_AUTH is missing.
+1. Deploy given branch using the command below.
+   Never expose secret anywhere. Stop if GITPULL_AUTH is missing.
    Required arguments:
-   * TARGETSITE; accept 'trippy-dev' or 'trippy' only.
+   * TARGETSITE
    * BRANCHNAME
    * BUILDFLAG
 
@@ -16,7 +16,8 @@ description: Perform deployment web request when running a deploy-* skill.
    : "${GITPULL_AUTH:?GITPULL_AUTH is missing}"
    curl --fail --silent --show-error \
      -H "Authorization: Bearer ${GITPULL_AUTH}" \
-     "https://djab.eu/prv/gitpull.php?target=TARGETSITE&branch=BRANCHNAME&build=BUILDFLAG"
+     -G --data-urlencode "target=TARGETSITE" --data-urlencode "branch=BRANCHNAME" --data-urlencode "build=BUILDFLAG" \
+     "https://djab.eu/prv/gitpull.php"
    ```
 
 2. Wait for server-side to perform `git pull` and build.
@@ -24,5 +25,5 @@ description: Perform deployment web request when running a deploy-* skill.
   a. Successful pull contains "Branch ... updated from ... to ..." or "Branch ... still at ...".
   b. Successful build contains "Build completed".
 4. Report success or surface full output on failure:
-  * If BUILDFLAG was 1, deployment success = build success.
-  * 0? deployment success = pull success
+  * If BUILDFLAG was 1, deployment success iff build success.
+  * BUILDFLAG 0? deployment success iff pull success.
