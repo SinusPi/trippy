@@ -22,8 +22,5 @@ description: Perform deployment web request when running a deploy-* skill. Inter
 
 2. Wait for server-side to perform `git pull` and build.
 3. Check output for success/failure markers:
-  a. Successful pull iff output contains "Branch ... updated from ... to ..." or "Branch ... still at ...". 
-  b. Successful build iff output contains "Build completed".
-4. Report success or surface full output on failure:
-  * If BUILDFLAG was 1, deployment success iff build success.
-  * BUILDFLAG 0? deployment success iff pull success.
+  a. Successful pull iff output contains "Branch ... updated from ... to ..." or "Branch ... still at ..."; report deployment failure if not.
+  b. Only if build requested: Successful build iff output contains "Build completed"; report deployment failure if not.
