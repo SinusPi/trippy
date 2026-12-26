@@ -14,6 +14,8 @@ and when you'll get there.
   vertical (rotate your device to switch), with proportional, even or smart spacing.
 - **Distance to every stop**, and "● here" when you arrive.
 - **Import and export** your trips.
+- **Waypoint alerts.** Choose visual, audible or mobile system alerts when approaching a named stop.
+- **Keep the screen awake** during fullscreen drive mode, with an in-app setting and quick toggle.
 - **Account optional.** Log in, or use this device only and import later.
 
 ## Use cases
@@ -40,3 +42,8 @@ view. Rotate the device to switch between the horizontal and vertical route
 overviews; use the same button to return to the normal view.
 On the horizontal overview, use the mouse wheel or pinch to zoom up to 500%,
 and drag to pan while zoomed.
+
+System waypoint alerts require notification permission and a secure connection.
+On iPhone or iPad, add Trippy to the Home Screen to enable web-app notifications.
+Keeping the screen awake requires browser Screen Wake Lock support and is only
+active during fullscreen drive mode.

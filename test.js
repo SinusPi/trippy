@@ -1205,7 +1205,12 @@ async function testAppInitialization() {
         addClass(value) { state.classes.add(value); return this; },
         removeClass(value) { state.classes.delete(value); return this; },
         toggleClass(value, enabled) { if (enabled) state.classes.add(value); else state.classes.delete(value); return this; },
-        prop() { return this; },
+        attr(values) { if (typeof values === 'object') { state.attrs = { ...(state.attrs || {}), ...values }; } return this; },
+        prop(name, value) {
+          if (value === undefined) return state[name];
+          state[name] = value;
+          return this;
+        },
         empty() { return this; },
         append() { return this; },
         appendTo() { return this; },
@@ -1277,6 +1282,12 @@ async function testAppInitialization() {
     await handlers.get('#setting-theme:change').call(elements.get('#setting-theme').chain);
     assert.strictEqual(documentElement.attrs['data-theme'], 'dark');
     assert.strictEqual(JSON.parse(storage.get('trippy_settings')).theme, 'dark');
+    elements.get('#setting-notify').state.value = 'visual';
+    await handlers.get('#setting-notify:change').call(elements.get('#setting-notify').chain);
+    assert.strictEqual(JSON.parse(storage.get('trippy_settings')).notifyMode, 'visual');
+    elements.get('#setting-keep-awake').state.checked = true;
+    await handlers.get('#setting-keep-awake:change').call(elements.get('#setting-keep-awake').chain);
+    assert.strictEqual(JSON.parse(storage.get('trippy_settings')).keepAwake, true);
     handlers.get('#btn-new-trip:click')();
     const saved = JSON.parse(storage.get('trippy_trips'));
     assert.strictEqual(saved.length, 1);

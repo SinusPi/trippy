@@ -58,6 +58,8 @@
 }
 #btn-settings:hover { background: rgba(255,255,255,0.2); }
 .settings-row { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.settings-row--checkbox { flex-direction: row; align-items: center; justify-content: space-between; }
+.settings-row--checkbox input { width: 18px; height: 18px; }
 #wp-toast {
   position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
   z-index: 10000; max-width: 90vw;
@@ -579,6 +581,8 @@ body.drive-fullscreen #drive-trip-name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+body.drive-fullscreen #btn-keep-awake { display: inline-flex; }
+body:not(.drive-fullscreen) #btn-keep-awake { display: none; }
 body.drive-fullscreen #progress-card { order: 1; }
 body.drive-fullscreen #progress-card.hidden { display: flex !important; }
 body.drive-fullscreen #metro-section,
