@@ -32,7 +32,7 @@ then run `npm run build`. The generated browser bundle is `dist/app.js`; build
 it after deploying the source before serving the app. Run `npm test` to build
 and execute the regression tests.
 
-The CSS source is split by responsibility in `css/sections/`. Run
+The CSS source is split by responsibility directly in `css/`. Run
 `npm run build:css` to concatenate those files into the generated
 `dist/style.css`, which `index.html` serves. `dist/` also contains the generated
 JavaScript bundle and is ignored by Git. `npm run build` runs webpack first,

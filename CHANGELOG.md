@@ -2,6 +2,9 @@
 
 Newest first. Every version bump in `package.json` must add an entry here.
 
+## 1.0.16
+- Flattened CSS source files into `css/`; the build still generates `dist/style.css`.
+
 ## 1.0.15
 - Split CSS into maintainable source sections with a generated `dist/style.css` build artifact.
 

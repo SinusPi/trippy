@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const sectionsDir = path.join(root, 'css', 'sections');
+const sourceDir = path.join(root, 'css');
 const distDir = path.join(root, 'dist');
 const outputPath = path.join(distDir, 'style.css');
 const sections = [
@@ -31,7 +31,7 @@ const codemap = `/* CSS build codemap
 `;
 
 const css = codemap + sections.map(name => {
-  const file = path.join(sectionsDir, name);
+  const file = path.join(sourceDir, name);
   if (!fs.existsSync(file)) throw new Error(`Missing CSS section: ${file}`);
   return fs.readFileSync(file, 'utf8').trim();
 }).join('\n\n') + '\n';
