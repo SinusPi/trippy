@@ -1,12 +1,15 @@
 import { Storage } from './Storage';
+import { ScreenWakeLock } from './ScreenWakeLock';
+import { Notify } from './Notify';
 
 export interface SettingsData {
   theme: 'auto' | 'light' | 'dark';
-  notifyMode: 'none' | 'visual' | 'audible' | 'both';
+  notifyMode: 'none' | 'visual' | 'audible' | 'both' | 'system';
+  keepAwake: boolean;
 }
 
 export const Settings = (() => {
-  const DEFAULTS: SettingsData = { theme: 'auto', notifyMode: 'none' };
+  const DEFAULTS: SettingsData = { theme: 'auto', notifyMode: 'none', keepAwake: false };
 
   // Filled in initialize(): Storage is not yet evaluated when this module loads (import cycle).
   let current: SettingsData = { ...DEFAULTS };
@@ -39,6 +42,7 @@ export const Settings = (() => {
   function syncDialog() {
     $('#setting-theme').val(current.theme);
     $('#setting-notify').val(current.notifyMode);
+    $('#setting-keep-awake').prop('checked', current.keepAwake);
   }
 
   /** Load the stored settings for the current session (account or device). */
@@ -48,19 +52,36 @@ export const Settings = (() => {
     } catch (e) {
       Storage.reportStorageError('Loading settings failed', e);
     }
+    ScreenWakeLock.setEnabled(current.keepAwake);
     applyTheme();
     syncDialog();
   }
 
   async function set(patch: Partial<SettingsData>) {
     current = { ...current, ...patch };
+    if (patch.keepAwake !== undefined) ScreenWakeLock.setEnabled(current.keepAwake);
     applyTheme();
+    syncDialog();
     try { await Storage.saveSettings(current); }
     catch (e) { Storage.reportStorageError('Saving settings failed', e); }
   }
 
+  async function changeNotifyMode(mode: SettingsData['notifyMode']) {
+    if (mode === 'system') {
+      const result = await Notify.enableSystemAlerts();
+      if (!result.ok) {
+        $('#setting-notify-help').text(result.message);
+        syncDialog();
+        return;
+      }
+    }
+    $('#setting-notify-help').text('System alerts require notification permission. On iPhone or iPad, add Trippy to the Home Screen.');
+    await set({ notifyMode: mode });
+  }
+
   function initialize() {
     current = { ...DEFAULTS, ...Storage.readCachedSettings() };
+    ScreenWakeLock.setEnabled(current.keepAwake);
     applyTheme();
     syncDialog();
     $('#btn-settings, #btn-profile').on('click', () => showMenu());
@@ -86,9 +107,12 @@ export const Settings = (() => {
       set({ theme: $('#setting-theme').val() as SettingsData['theme'] });
     });
     $('#setting-notify').on('change', () => {
-      set({ notifyMode: $('#setting-notify').val() as SettingsData['notifyMode'] });
+      void changeNotifyMode($('#setting-notify').val() as SettingsData['notifyMode']);
+    });
+    $('#setting-keep-awake').on('change', () => {
+      void set({ keepAwake: $('#setting-keep-awake').prop('checked') });
     });
   }
 
-  return { initialize, load, showMenu, showFirstRunTutorial, get current() { return current; } };
+  return { initialize, load, set, showMenu, showFirstRunTutorial, get current() { return current; } };
 })();

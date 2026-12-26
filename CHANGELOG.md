@@ -2,6 +2,9 @@
 
 Newest first. Every version bump in `package.json` must add an entry here.
 
+## 1.0.14
+- Added mobile system waypoint alerts and an always-awake option for fullscreen drive mode, with settings and fullscreen-panel controls.
+
 ## 1.0.13
 - Start in device-only mode unless an account can be restored, with a first-run tutorial and a Profile, Settings and About menu.
 

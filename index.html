@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trippy – Route Progress Tracker</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Trippy">
+  <link rel="manifest" href="manifest.webmanifest">
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -78,7 +81,9 @@
       <div class="section-header">
         <h2 id="drive-trip-name">Trip Name</h2>
         <button id="btn-drive-fullscreen" class="icon-btn" title="Enter fullscreen" aria-label="Enter fullscreen" aria-pressed="false">⛶</button>
+        <button id="btn-keep-awake" class="icon-btn" title="Keep the screen awake" aria-label="Keep the screen awake" aria-pressed="false">👁️</button>
       </div>
+      <p id="keep-awake-status" class="hint hidden" role="status" aria-live="polite"></p>
 
       <div id="gps-status" class="status-card">
         <div id="gps-dot" class="gps-dot gps-dot--pending"></div>
@@ -258,8 +263,15 @@
           <option value="visual">Visual</option>
           <option value="audible">Audible</option>
           <option value="both">Visual and audible</option>
+          <option value="system">System alert</option>
         </select>
       </label>
+      <p id="setting-notify-help" class="hint" role="status" aria-live="polite">System alerts require notification permission. On iPhone or iPad, add Trippy to the Home Screen.</p>
+      <label class="settings-row settings-row--checkbox">
+        <span>Keep device awake in fullscreen drive mode</span>
+        <input id="setting-keep-awake" type="checkbox">
+      </label>
+      <p id="keep-awake-help" class="hint">Only active in fullscreen drive mode; requires HTTPS and browser support.</p>
     </div>
     <div id="menu-about-panel" class="hidden">
       <p>🗺 Trippy – Route Progress Tracker <span id="about-version">version loading…</span></p>

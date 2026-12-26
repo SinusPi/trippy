@@ -10,6 +10,7 @@ import { ImportFlow } from './ImportFlow';
 import { Session } from './Session';
 import { Settings } from './Settings';
 import { Notify } from './Notify';
+import { ScreenWakeLock } from './ScreenWakeLock';
 
 export const App = (() => {
   function bindTripControls() {
@@ -263,6 +264,13 @@ export const App = (() => {
       if (Drive.driveFullscreen) Drive.exitDriveFullscreen();
       else Drive.enterDriveFullscreen();
     });
+    $('#btn-keep-awake').on('click', () => {
+      if (Settings.current.keepAwake && Drive.driveFullscreen && !ScreenWakeLock.isHeld()) {
+        ScreenWakeLock.retry();
+        return;
+      }
+      void Settings.set({ keepAwake: !Settings.current.keepAwake });
+    });
     Metro.initMetroGestures(document.getElementById('metro-line-container'));
     $(window).on('resize', () => {
       if (Drive.driveFullscreen) requestAnimationFrame(Metro.refreshMetroLine);
@@ -354,6 +362,7 @@ export const App = (() => {
 
   function initialize() {
     Format.loadAppVersion();
+    ScreenWakeLock.initialize();
     Settings.initialize();
     Notify.initialize();
     bindTripControls();

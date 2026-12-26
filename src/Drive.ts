@@ -5,6 +5,7 @@ import { MapView } from './MapView';
 import { Metro } from './Metro';
 import { Notify } from './Notify';
 import { Settings } from './Settings';
+import { ScreenWakeLock } from './ScreenWakeLock';
 
 export const Drive = (() => {
   /**
@@ -125,6 +126,7 @@ export const Drive = (() => {
 
   function exitDriveFullscreen() {
     driveFullscreen = false;
+    ScreenWakeLock.setFullscreen(false);
     $('body').removeClass('drive-fullscreen');
     $('#btn-drive-fullscreen').attr({
       title: 'Enter fullscreen', 'aria-label': 'Enter fullscreen', 'aria-pressed': 'false',
@@ -137,6 +139,7 @@ export const Drive = (() => {
 
   async function enterDriveFullscreen() {
     driveFullscreen = true;
+    ScreenWakeLock.setFullscreen(true);
     $('body').addClass('drive-fullscreen');
     $('#btn-drive-fullscreen').attr({
       title: 'Exit fullscreen', 'aria-label': 'Exit fullscreen', 'aria-pressed': 'true',
@@ -155,6 +158,7 @@ export const Drive = (() => {
 
   function stopDrive() {
     if (driveFullscreen) exitDriveFullscreen();
+    ScreenWakeLock.setFullscreen(false);
     if (driveState && driveState.watchId !== null) {
       navigator.geolocation.clearWatch(driveState.watchId);
     }
@@ -225,7 +229,12 @@ export const Drive = (() => {
     const eta = dist / routeSpeedMs;
     if (eta > APPROACH_SECONDS) return;
     alerted.add(idx);
-    Notify.approaching(trip.waypoints[idx].name, Format.fmtDist(dist), Format.fmtEta(eta) || '< 1 min');
+    Notify.approaching(
+      trip.waypoints[idx].name,
+      Format.fmtDist(dist),
+      Format.fmtEta(eta) || '< 1 min',
+      Settings.current.notifyMode,
+    );
   }
 
   function onGpsUpdate(geoPos, fromTest = false) {

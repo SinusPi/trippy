@@ -8,9 +8,10 @@ Optimized for mobile as a navigation aid when traveling.
 
 - **Build a route on the map.** User adds waypoints, gives optional descriptions.
 - **Drive mode.** A focused fullscreen view with live progress, speed, ETA and upcoming waypoints.
-- **Notifications** when nearing a waypoint.
+- **Visual, audible and mobile system alerts** when nearing a waypoint.
 - **Import, export and share** your routes. User can show a QR code to another person and it'll open the route in their phone.
 - **Account optional.** Use this device only, or log in to store routes online.
+- **Keep the device awake** in fullscreen drive mode, controlled from settings or the fullscreen panel.
 
 # Code layout
 

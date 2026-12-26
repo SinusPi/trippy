@@ -1,0 +1,9 @@
+{
+  "name": "Trippy - Route Progress Tracker",
+  "short_name": "Trippy",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb"
+}
