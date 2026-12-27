@@ -16,6 +16,7 @@ Optimized for mobile as a navigation aid when traveling.
 # Code layout
 
 * Typescript source in `src/*.ts`.
+* CSS sources in css/
 * Compile with `npm run build`.
 * Generated browser bundle is `dist/app.js`.
 * Test with `npm test` to build and execute the regression tests.
