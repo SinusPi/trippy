@@ -1,5 +1,6 @@
 import { Format } from './Format';
 import { Trips } from './Trips';
+import { MAX_TRIPS, MAX_WAYPOINTS } from './TripLimits';
 
 export const Storage = (() => {
   const API_URL = 'api/index.php';
@@ -187,6 +188,12 @@ export const Storage = (() => {
   async function importLocalTrips() {
     try {
       let localTrips = readLocalTrips();
+      if (localTrips.some(trip => trip.waypoints.length > MAX_WAYPOINTS)) {
+        throw new Error(`Some device-only routes exceed the ${MAX_WAYPOINTS}-waypoint limit. Remove excess waypoints before importing.`);
+      }
+      if (localTrips.length + Trips.trips.length > MAX_TRIPS) {
+        throw new Error(`Importing these routes would exceed the ${MAX_TRIPS}-route limit. Delete routes from your account or device first.`);
+      }
       if (!localTrips.length || !confirm(`Import ${localTrips.length} trip(s) saved on this device into your account? Imported trips will be removed from this device's local storage.`)) return;
       const known = new Set(Trips.trips.map(t => t.id));
       while (localTrips.length) {

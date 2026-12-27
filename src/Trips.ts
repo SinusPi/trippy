@@ -3,6 +3,7 @@ import { Storage } from './Storage';
 import { Editor } from './Editor';
 import { MapView } from './MapView';
 import { Drive } from './Drive';
+import { MAX_TRIPS, MAX_WAYPOINTS } from './TripLimits';
 import type { Trip } from './types';
 
 export const Trips = (() => {
@@ -45,6 +46,10 @@ export const Trips = (() => {
     if (prevVal && trips.find(t => t.id === prevVal)) {
       $sel.val(prevVal);
     }
+    $('#trip-limit-status').text(`${trips.length} / ${MAX_TRIPS} routes · up to ${MAX_WAYPOINTS} waypoints per route`);
+    $('#btn-new-trip')
+      .prop('disabled', trips.length >= MAX_TRIPS)
+      .attr('title', trips.length >= MAX_TRIPS ? `Route limit reached (${MAX_TRIPS})` : 'Create a new route');
   }
 
   function updateDriveIdleSection() {

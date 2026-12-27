@@ -9,6 +9,7 @@ and when you'll get there.
 
 ## Features
 - **Build a route on the map.** Add and name waypoints; unnamed ones stay out of the way.
+- **Limits.** Up to 20 routes per user and 100 waypoints per route.
 - **Drive mode.** A focused fullscreen view with live progress, speed and ETA.
 - **Metro-style overview.** Your trip as a transit-line diagram, horizontal or
   vertical (rotate your device to switch), with proportional, even or smart spacing.

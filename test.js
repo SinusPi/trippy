@@ -1186,6 +1186,7 @@ async function testAppInitialization() {
   const body = { appendChild() {}, classList: { toggle() {} } };
   const documentElement = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
   const document = { cookie: token ? 'trippy_token=' + token : '', body, documentElement, getElementById: () => container, addEventListener() {} };
+  const mapHandlers = new Map();
   const window = {
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     location: { search: '', hash, pathname: '/' },
@@ -1201,6 +1202,7 @@ async function testAppInitialization() {
       const chain = {
         on(event, handler) { handlers.set(`${String(selector)}:${event}`, handler); return this; },
         text(value) { if (value === undefined) return state.text; state.text = value; return this; },
+        html(value) { if (value === undefined) return state.html; state.html = value; return this; },
         val(value) { if (value === undefined) return state.value; state.value = value; return this; },
         addClass(value) { state.classes.add(value); return this; },
         removeClass(value) { state.classes.delete(value); return this; },
@@ -1220,7 +1222,18 @@ async function testAppInitialization() {
     return elements.get(selector).chain;
   }
   $.fn = {};
-  const map = { setView() { return this; }, on() {}, invalidateSize() {} };
+  const map = {
+    setView() { return this; },
+    on(event, handler) { mapHandlers.set(event, handler); },
+    invalidateSize() {},
+    removeLayer() {},
+    fitBounds() {},
+  };
+  const layer = {
+    addTo() { return this; },
+    on() { return this; },
+    bindTooltip() { return this; },
+  };
   const localStorage = {
     getItem: key => storage.has(key) ? storage.get(key) : null,
     setItem: (key, value) => storage.set(key, value),
@@ -1228,7 +1241,16 @@ async function testAppInitialization() {
   };
   const context = {
     $, document, window, localStorage,
-    L: { map: () => map, tileLayer: () => ({ addTo() {} }) },
+    L: {
+      map: () => map,
+      tileLayer: () => ({ addTo() {} }),
+      polyline: () => layer,
+      marker: () => layer,
+      latLngBounds: () => ({ pad: () => ({}) }),
+      divIcon: () => ({}),
+      Icon: { Default: function () {} },
+      DomEvent: { stopPropagation() {} },
+    },
     ResizeObserver: class { observe() {} },
     fetch: async url => {
       if (url.includes('action=me')) {
@@ -1251,7 +1273,7 @@ async function testAppInitialization() {
     assert.strictEqual(context.Trippy.deviceOnly, false);
     ready();
     await new Promise(resolve => setImmediate(resolve));
-    return { handlers, elements, storage, context, documentElement, window, wasReloaded: () => reloaded };
+    return { handlers, elements, storage, context, documentElement, window, mapHandlers, wasReloaded: () => reloaded };
   }
   try {
     const { handlers, elements, storage, context, documentElement, window } = await createApp();
@@ -1288,6 +1310,32 @@ async function testAppInitialization() {
     elements.get('#setting-keep-awake').state.checked = true;
     await handlers.get('#setting-keep-awake:change').call(elements.get('#setting-keep-awake').chain);
     assert.strictEqual(JSON.parse(storage.get('trippy_settings')).keepAwake, true);
+
+    const routeLimit = await createApp({ seen: true });
+    routeLimit.context.Trippy.trips = Array.from({ length: 19 }, (_, i) => ({
+      id: 'existing-' + i, name: 'Existing ' + i, waypoints: [],
+    }));
+    routeLimit.handlers.get('#btn-new-trip:click')();
+    assert.strictEqual(routeLimit.context.Trippy.trips.length, 20);
+    assert.strictEqual(routeLimit.elements.get('#btn-new-trip').state.disabled, true);
+    routeLimit.handlers.get('#btn-new-trip:click')();
+    assert.strictEqual(routeLimit.context.Trippy.trips.length, 20, 'route creation should stop at the 20-route cap');
+
+    const waypointLimit = await createApp({ seen: true });
+    const ninetyNineWaypoints = Array.from({ length: 99 }, (_, i) => ({
+      id: 'wp-' + i, lat: i / 100, lng: i / 100, name: '', desc: '',
+    }));
+    waypointLimit.context.Trippy.trips = [{ id: 'full', name: 'Full route', waypoints: ninetyNineWaypoints }];
+    waypointLimit.handlers.get('#btn-edit-mode:click')();
+    waypointLimit.context.Trippy.editTripId = 'full';
+    waypointLimit.mapHandlers.get('click')({ latlng: { lat: 1, lng: 1 } });
+    assert.strictEqual(waypointLimit.context.Trippy.trips[0].waypoints.length, 100,
+      'the 100th waypoint should be allowed');
+    waypointLimit.mapHandlers.get('click')({ latlng: { lat: 2, lng: 2 } });
+    assert.strictEqual(waypointLimit.context.Trippy.trips[0].waypoints.length, 100,
+      'map waypoint creation should stop at the 100-waypoint cap');
+    assert(waypointLimit.elements.get('#trip-limit-message').state.text.includes('100'));
+
     handlers.get('#btn-new-trip:click')();
     const saved = JSON.parse(storage.get('trippy_trips'));
     assert.strictEqual(saved.length, 1);

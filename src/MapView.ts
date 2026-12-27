@@ -4,6 +4,7 @@ import { Trips } from './Trips';
 import { Geometry } from './Geometry';
 import { Editor } from './Editor';
 import { Drive } from './Drive';
+import { MAX_WAYPOINTS, TripLimits } from './TripLimits';
 
 export const MapView = (() => {
   const map = L.map('map').setView([51.505, -0.09], 5);
@@ -48,6 +49,11 @@ export const MapView = (() => {
         L.DomEvent.stopPropagation(e);
         const trip = Editor.getEditTrip();
         if (!trip) return;
+        if (trip.waypoints.length >= MAX_WAYPOINTS) {
+          TripLimits.showWaypointLimit();
+          return;
+        }
+        TripLimits.clearMessage();
         const positionInfo = Geometry.getPathPositionInfo(e.latlng, trip.waypoints);
         if (!positionInfo) return;
         const wp = { id: Format.uid(), lat: positionInfo.nearestLatLng.lat, lng: positionInfo.nearestLatLng.lng, name: '', desc: '' };

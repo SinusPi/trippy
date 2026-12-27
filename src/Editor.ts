@@ -3,6 +3,7 @@ import { Format } from './Format';
 import { Storage } from './Storage';
 import { Trips } from './Trips';
 import { MapView } from './MapView';
+import { MAX_TRIPS, TripLimits } from './TripLimits';
 
 export const Editor = (() => {
   let editTripId  = null;
@@ -125,6 +126,11 @@ export const Editor = (() => {
   function duplicateTripUI() {
     const trip = getEditTrip();
     if (!trip) return;
+    if (Trips.trips.length >= MAX_TRIPS) {
+      TripLimits.showTripLimit();
+      return;
+    }
+    TripLimits.clearMessage();
     const newName = ImportExport.uniqueTripName(trip.name + ' (copy)');
     const copy = Trips.duplicateTrip(trip, newName);
     const newTrip = { id: Format.uid(), name: copy.name, waypoints: copy.waypoints };

@@ -48,6 +48,8 @@ try {
 }
 
 const TOKEN_TTL_DAYS = 365;
+const MAX_TRIPS_PER_USER = 20;
+const MAX_WAYPOINTS_PER_TRIP = 100;
 
 function bearerToken() {
     if (preg_match('/^Bearer\s+(\S+)$/i', $_SERVER['HTTP_AUTHORIZATION'] ?? '', $m)) return $m[1];
@@ -129,12 +131,28 @@ switch ($action) {
                 !isset($trip['waypoints']) || !is_array($trip['waypoints'])) {
                 out(['error' => 'invalid trip'], 400);
             }
+            if (count($trip['waypoints']) > MAX_WAYPOINTS_PER_TRIP) {
+                out(['error' => 'a route can have up to ' . MAX_WAYPOINTS_PER_TRIP . ' waypoints'], 409);
+            }
+            $db->beginTransaction();
+            $db->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([$uid]);
+            $exists = $db->prepare('SELECT 1 FROM trips WHERE user_id = ? AND trip_id = ?');
+            $exists->execute([$uid, $tid]);
+            if (!$exists->fetchColumn()) {
+                $count = $db->prepare('SELECT COUNT(*) FROM trips WHERE user_id = ?');
+                $count->execute([$uid]);
+                if ((int)$count->fetchColumn() >= MAX_TRIPS_PER_USER) {
+                    $db->rollBack();
+                    out(['error' => 'you can have up to ' . MAX_TRIPS_PER_USER . ' routes'], 409);
+                }
+            }
             $position = $db->prepare('SELECT COALESCE(MAX(position) + 1, 0) FROM trips WHERE user_id = ?');
             $position->execute([$uid]);
             $st = $db->prepare('INSERT INTO trips (user_id, trip_id, position, data)
                 VALUES (?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE data = VALUES(data)');
             $st->execute([$uid, $tid, $position->fetchColumn(), json_encode($trip)]);
+            $db->commit();
             out(['ok' => true]);
         }
         $tid = $_GET['id'] ?? '';
@@ -149,13 +167,28 @@ switch ($action) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !is_string($tid) || $tid === '') {
             out(['error' => 'invalid trip id'], 400);
         }
+        $db->beginTransaction();
+        $db->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([$uid]);
         $db->prepare('DELETE FROM trips WHERE user_id = ? AND trip_id = ?')->execute([$uid, $tid]);
+        $db->commit();
         out(['ok' => true]);
 
     case 'trips':
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!isset($body['trips']) || !is_array($body['trips'])) out(['error' => 'invalid trips'], 400);
+            if (count($body['trips']) > MAX_TRIPS_PER_USER) {
+                out(['error' => 'you can have up to ' . MAX_TRIPS_PER_USER . ' routes'], 409);
+            }
+            foreach ($body['trips'] as $trip) {
+                if (!is_array($trip) || !isset($trip['waypoints']) || !is_array($trip['waypoints'])) {
+                    out(['error' => 'invalid trip'], 400);
+                }
+                if (count($trip['waypoints']) > MAX_WAYPOINTS_PER_TRIP) {
+                    out(['error' => 'a route can have up to ' . MAX_WAYPOINTS_PER_TRIP . ' waypoints'], 409);
+                }
+            }
             $db->beginTransaction();
+            $db->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([$uid]);
             $ids = [];
             $up = $db->prepare('INSERT INTO trips (user_id, trip_id, position, data) VALUES (?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE position = VALUES(position), data = VALUES(data)');

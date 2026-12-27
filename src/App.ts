@@ -11,6 +11,7 @@ import { Session } from './Session';
 import { Settings } from './Settings';
 import { Notify } from './Notify';
 import { ScreenWakeLock } from './ScreenWakeLock';
+import { MAX_TRIPS, MAX_WAYPOINTS, TripLimits } from './TripLimits';
 
 export const App = (() => {
   function bindTripControls() {
@@ -38,6 +39,11 @@ export const App = (() => {
 
     // ── Edit — new trip ────────────────────────────────────────
     $('#btn-new-trip').on('click', () => {
+      if (Trips.trips.length >= MAX_TRIPS) {
+        TripLimits.showTripLimit();
+        return;
+      }
+      TripLimits.clearMessage();
       ++Trips.selectionVersion;
       const trip = { id: Format.uid(), name: 'New Trip', waypoints: [] };
       Trips.trips.push(trip);
@@ -235,6 +241,11 @@ export const App = (() => {
       if (Trips.mode !== 'edit' || !Editor.editTripId) return;
       const trip = Editor.getEditTrip();
       if (!trip) return;
+      if (trip.waypoints.length >= MAX_WAYPOINTS) {
+        TripLimits.showWaypointLimit();
+        return;
+      }
+      TripLimits.clearMessage();
       const wp = { id: Format.uid(), lat: e.latlng.lat, lng: e.latlng.lng, name: '', desc: '' };
       Editor.snapshotEditTrip();
       trip.waypoints.push(wp);

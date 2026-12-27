@@ -36,6 +36,7 @@
       <button id="btn-new-trip" class="action-btn">+ New Trip</button>
       <button id="btn-import-text" class="action-btn secondary">📋 Import…</button>
     </div>
+    <p id="trip-limit-status" class="hint" role="status" aria-live="polite">0 / 20 routes · up to 100 waypoints per route</p>
   </section>
 
   <!-- Mode tabs -->
@@ -64,6 +65,7 @@
       </label>
 
       <p class="hint">Click on the map to add waypoints. Click a segment to split it. Drag markers to reposition them.</p>
+      <p id="trip-limit-message" class="hint hidden" role="status" aria-live="polite"></p>
 
       <ul id="waypoint-list"></ul>
     </section>

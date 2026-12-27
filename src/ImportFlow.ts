@@ -3,6 +3,7 @@ import { Trips } from './Trips';
 import { Storage } from './Storage';
 import { Editor } from './Editor';
 import { Format } from './Format';
+import { MAX_TRIPS, MAX_WAYPOINTS, TripLimits } from './TripLimits';
 
 export const ImportFlow = (() => {
   const isEncodedTrip = (v: string) => v.startsWith('v3;') || v.startsWith('v2_');
@@ -31,6 +32,11 @@ export const ImportFlow = (() => {
       } else {
         src = await Storage.fetchSharedTrip(value);
       }
+      if (!TripLimits.validateImport(src.waypoints.length, true, Trips.trips.length)) {
+        throw new Error(src.waypoints.length > MAX_WAYPOINTS
+          ? `a route can have up to ${MAX_WAYPOINTS} waypoints.`
+          : `you can have up to ${MAX_TRIPS} routes. Delete one before importing another.`);
+      }
       const copy = Trips.duplicateTrip(src, ImportExport.uniqueTripName(String(src.name || 'Shared trip')));
       const trip = { id: Format.uid(), ...copy };
       Trips.trips.push(trip);
@@ -49,6 +55,12 @@ export const ImportFlow = (() => {
   function confirmImport(data) {
     const n = data.waypoints.length;
     const existing = Trips.trips.find(t => t.name === data.name);
+    if (!TripLimits.validateImport(n, !existing, Trips.trips.length)) {
+      alert(n > MAX_WAYPOINTS
+        ? `A route can have up to ${MAX_WAYPOINTS} waypoints.`
+        : `You can have up to ${MAX_TRIPS} routes. Delete a route to import another.`);
+      return;
+    }
     const renamedTo = ImportExport.uniqueTripName(data.name);
     $('#import-modal').data('pendingImport', { data, existing, renamedTo });
 
@@ -59,6 +71,7 @@ export const ImportFlow = (() => {
       $('#import-modal-add').hide();
       $('#import-modal-overwrite').show().text(`Overwrite "${existing.name}"`);
       $('#import-modal-rename').show().text(`Import as "${renamedTo}"`);
+      $('#import-modal-rename').prop('disabled', Trips.trips.length >= MAX_TRIPS);
     } else {
       $('#import-modal-desc').text(
         `Import trip "${data.name}" with ${n} waypoint${n !== 1 ? 's' : ''}?`

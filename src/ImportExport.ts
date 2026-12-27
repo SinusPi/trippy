@@ -2,6 +2,7 @@ import { Format } from './Format';
 import { Storage } from './Storage';
 import { Trips } from './Trips';
 import { Editor } from './Editor';
+import { MAX_TRIPS, MAX_WAYPOINTS, TripLimits } from './TripLimits';
 
 export const ImportExport = (() => {
   /** Pending import data while the import modal is open. */
@@ -255,6 +256,12 @@ export const ImportExport = (() => {
 
   /** Perform the actual import once the user has confirmed their choice. */
   function doImport(data, existingId) {
+    const targetExists = !!existingId && Trips.trips.some(trip => trip.id === existingId);
+    if (data.waypoints.length > MAX_WAYPOINTS ||
+        (!targetExists && Trips.trips.length >= MAX_TRIPS)) {
+      TripLimits.validateImport(data.waypoints.length, !targetExists, Trips.trips.length);
+      return;
+    }
     // Strip the query string from the address bar now that the user has confirmed.
     window.history.replaceState({}, '', window.location.pathname);
 
